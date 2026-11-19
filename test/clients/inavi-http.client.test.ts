@@ -38,7 +38,7 @@ describe('INaviHttpClient', () => {
       expect(init.method).toBe('GET');
     });
 
-    // Maps API 서버가 액세스 로그로 이 프로젝트의 호출량을 따로 센다.
+    // The Maps API server counts this project's calls separately from its access logs.
     it('호출 출처 client=api-mcp를 붙인다', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ header: SUCCESS_HEADER }));
 
@@ -76,7 +76,7 @@ describe('INaviHttpClient', () => {
       });
 
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-      // 호출 출처는 본문이 아니라 쿼리에 싣는다 — 액세스 로그에는 본문이 남지 않는다.
+      // The call source goes in the query, not the body: access logs do not record bodies.
       expect(url).toBe(`${BASE_URL}/route-normal?client=api-mcp`);
       expect(init.method).toBe('POST');
       expect(JSON.parse(String(init.body))).toEqual({ option: 'real_traffic', startX: 127.1 });
@@ -84,7 +84,7 @@ describe('INaviHttpClient', () => {
   });
 
   describe('오류 처리', () => {
-    // iNavi는 인증 실패도 HTTP 200으로 내려주므로 본문 검사가 유일한 방어선이다.
+    // iNavi returns HTTP 200 even for auth failures, so checking the body is the only defense.
     it('header.isSuccessful이 false면 INaviApiError를 던진다', async () => {
       fetchMock.mockResolvedValue(
         jsonResponse({

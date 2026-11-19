@@ -13,8 +13,9 @@ function fixture(): ToolPayload {
 }
 
 /**
- * 서버가 하는 일을 그대로 흉내 낸다 — 본문에서 좌표를 빼고 따로 들고 있는다.
- * 서버 코드는 tsconfig가 달라 여기서 import할 수 없어 같은 규칙을 손으로 적었다.
+ * Mimics what the server does: removes coordinates from the body and keeps them aside.
+ * The server code uses a different tsconfig and cannot be imported here, so the same rule is
+ * written by hand.
  */
 function stripCoords(payload: ToolPayload): { body: ToolPayload; coords: RouteCoord[][] } {
   const body = structuredClone(payload);
@@ -74,10 +75,10 @@ describe('restoreCoords', () => {
 });
 
 /**
- * 공간 검색의 폴리곤 좌표도 경로와 같은 통로로 온다.
+ * Spatial search polygon coordinates come through the same path as routes.
  *
- * 행정구역 하나가 섬을 포함해 폴리곤 여럿으로 오므로, 서버가 평탄하게 펼쳐 보내고
- * 템플릿이 같은 순서로 다시 꽂는다.
+ * One administrative area can arrive as several polygons (islands included), so the server
+ * flattens them and the template puts them back in the same order.
  */
 function polygonFixturePayload(): ToolPayload {
   return enveloped(polygonFixture, 'rename');
@@ -114,7 +115,7 @@ describe('restoreCoords — 공간 검색 폴리곤', () => {
 
     polygonLists(restored!).forEach((list, index) => {
       expect(list.polygon).toEqual(coords[index]);
-      // 개수 정보는 본문에 그대로 남아 있어야 한다.
+      // Count info must stay in the body.
       expect(list.polygon).toHaveLength(coords[index]?.length ?? -1);
     });
   });

@@ -13,7 +13,7 @@ import reverseFixture from '../fixtures/reverse-geocode.response.json';
 
 describe('routePositionOf', () => {
   it('차량 진입로 좌표를 표출용보다 먼저 쓴다', () => {
-    // CLAUDE.md 규칙 — 표출용 좌표는 건물 중심이라 도로 위 지점이 아니다.
+    // CLAUDE.md rule: display coordinates are the building center, not a point on the road.
     const poi: SearchPoi = { dpx: '127.1', dpy: '37.4', rpx: '127.2', rpy: '37.5' };
 
     expect(routePositionOf(poi)).toEqual([127.2, 37.5]);
@@ -42,7 +42,7 @@ describe('routePositionOf', () => {
     const position = routePositionOf(poi ?? {});
 
     expect(position).toBeDefined();
-    // 픽스처의 표출용 좌표와 다른 값이어야 진입로 좌표를 쓴 것이다.
+    // Differing from the fixture's display coordinates proves entrance coordinates were used.
     expect(position).not.toEqual([Number(poi?.dpx), Number(poi?.dpy)]);
   });
 });
@@ -56,7 +56,7 @@ describe('pickFromLocation', () => {
   });
 
   it('주소를 못 얻으면 클릭한 좌표를 그대로 쓴다', () => {
-    // 이름이 없어도 좌표는 있다. 경로 탐색에는 그것으로 충분하다.
+    // No name, but there are coordinates. That is enough for routing.
     const pick = pickFromLocation(undefined, [127.9, 37.9]);
 
     expect(pick.position).toEqual([127.9, 37.9]);

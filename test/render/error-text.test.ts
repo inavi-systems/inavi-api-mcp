@@ -12,13 +12,16 @@ import {
 import { renderInto } from '../../ui/src/render-host';
 
 /**
- * 템플릿이 띄우는 문구에 **모델용 행동 힌트가 섞이지 않는지** 본다 (261016 상용화 리뷰).
+ * Checks that **action hints meant for the model do not leak** into text the template shows.
  *
- * 서버는 실패에 영문 힌트를 덧붙여 올린다 — 모델이 읽고 다음 수를 고르라는 것이다.
- * 그 문자열을 사용자 화면에 그대로 띄웠던 것이 이 테스트가 막는 회귀다.
+ * The server appends English hints to failures so the model can read them and pick its next
+ * step. Showing that string as is on the user's screen is the regression this test prevents.
  */
 
-/** 서버가 올리는 실제 모양. `src/clients/inavi-error.ts`의 힌트가 둘째 줄에 붙는다. */
+/**
+ * The actual shape the server sends. The hint from `src/clients/inavi-error.ts` is on the
+ * second line.
+ */
 const SERVER_MESSAGE =
   'INAVI Maps API 호출 실패: 100 - Result Not Found\n' +
   'Nothing matched. Broaden the search or try different wording, then call again.';
@@ -46,14 +49,14 @@ describe('toolErrorText', () => {
   });
 
   it('결과 없음(100)은 고장이 아니라 답이라고 적는다', () => {
-    // "오류"라고 적으면 사용자는 무엇이 깨진 줄 안다.
+    // Saying "오류" (error) makes the user think something is broken.
     expect(toolErrorText(errorResult(SERVER_MESSAGE), SEARCH_AREA)).toBe(
       '검색 결과가 존재하지 않습니다.',
     );
   });
 
   it('결과 없음은 **어디서 물었는지**에 따라 다르게 적는다', () => {
-    // 지도를 한 번 클릭한 사람에게 "영역을 다시 설정하라"고 말할 수는 없다.
+    // Someone who just clicked the map once cannot be told to "set the area again".
     expect(toolErrorText(errorResult(SERVER_MESSAGE), CLICKED_POINT)).toBe(
       '주소가 존재하지 않습니다. 다른 지점을 클릭해주세요.',
     );
@@ -94,7 +97,8 @@ describe('userErrorText', () => {
 
 describe('displayText', () => {
   it('기술 원인은 화면에 내보내지 않는다', () => {
-    // 지도가 안 뜨는 까닭(CSP·CDN·blob Worker)은 연동 쪽 사정이라 사용자가 할 일이 없다.
+    // Why the map fails to load (CSP, CDN, blob Worker) is an integration issue; the user can do
+    // nothing about it.
     const error = new DisplayError(
       '지도를 불러오지 못했습니다. 잠시 뒤 다시 시도해주세요.',
       'INAVI Maps SDK가 15초 안에 준비되지 않았습니다. 호스트가 iframe에 적용하는 CSP를 ' +
@@ -102,7 +106,7 @@ describe('displayText', () => {
     );
 
     expect(displayText(error)).toBe('지도를 불러오지 못했습니다. 잠시 뒤 다시 시도해주세요.');
-    // 원인은 버려지지 않는다 — 개발자 도구에서 보라고 `message`에 남는다.
+    // The cause is not discarded: it stays in `message` for the developer tools.
     expect(error.message).toMatch(/worker-src/);
   });
 
@@ -121,8 +125,9 @@ describe('displayText', () => {
 });
 
 /**
- * 띠에 **무엇이 어떤 결로** 뜨는지. 글자와 색만으로 읽혀야 하는 자리라(지도 위다)
- * 되지 않는 일은 `data-tone="warn"`으로 간다 — 색은 CSS 토큰이 가른다(`--hint-*`).
+ * **What appears in the banner, and in what tone.** It must read from text and color alone (it
+ * sits on the map), so things that cannot be done get `data-tone="warn"`; CSS tokens pick the
+ * color (`--hint-*`).
  */
 describe('지도 위 안내 띠', () => {
   beforeEach(() => {
@@ -149,7 +154,8 @@ describe('지도 위 안내 띠', () => {
   });
 
   it('지도가 아직 없으면 띠가 아니라 화면으로 알린다', async () => {
-    // `.status`는 inset: 0이라 **지도 대신** 보여주는 자리다 (render-host.ts의 reportProblem).
+    // `.status` has inset: 0, so it is shown **instead of the map** (reportProblem in
+    // render-host.ts).
     document.getElementById('map')?.remove();
 
     await renderInto(

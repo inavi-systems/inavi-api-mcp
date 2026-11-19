@@ -5,13 +5,13 @@ import { createFakeInavi, FAKE_BOUNDS } from './fake-inavi';
 import type { InaviBounds } from '../../ui/src/map/inavi';
 
 /**
- * `현재 지도에서 재검색` — 지도 아래 가운데의 알약 버튼.
+ * `현재 지도에서 재검색` (search this area): the pill button at the bottom center of the map.
  *
- * 레일의 접힌 목록 안에 있던 것을 꺼냈다. 지도를 옮기는 일과 다시 찾는 일은 한 동작처럼
- * 이어져야 한다. **처음 화면의 네 귀와 견주어 한 변이라도 어긋나면** 뜬다 (261016 리뷰 후속).
+ * It was moved out of the rail's collapsed list. Moving the map and searching again should flow
+ * as one action. It appears **when any edge differs from the initial view's four corners**
  */
 
-/** 화면의 1/4만큼 동쪽으로 민 화면. 가장자리에 찾지 않은 데가 들어온다. */
+/** View shifted east by a quarter. Unsearched area comes in at the edge. */
 const MOVED: InaviBounds = {
   south: FAKE_BOUNDS.south,
   north: FAKE_BOUNDS.north,
@@ -19,7 +19,7 @@ const MOVED: InaviBounds = {
   east: FAKE_BOUNDS.east + 0.005,
 };
 
-/** 손이 떨린 정도(폭의 2.5%). 같은 화면으로 본다. */
+/** A hand-jitter shift (2.5% of the width). Treated as the same view. */
 const NUDGED: InaviBounds = {
   south: FAKE_BOUNDS.south + 0.0005,
   north: FAKE_BOUNDS.north + 0.0005,
@@ -27,7 +27,7 @@ const NUDGED: InaviBounds = {
   east: FAKE_BOUNDS.east + 0.0005,
 };
 
-/** 세 배 넓게 본 화면. 찾지 않은 데가 화면의 대부분이다. */
+/** View zoomed out 3x. Most of the view is unsearched. */
 const ZOOMED_OUT: InaviBounds = {
   south: FAKE_BOUNDS.south - 0.02,
   north: FAKE_BOUNDS.north + 0.02,
@@ -40,7 +40,7 @@ let host: HTMLElement;
 beforeEach(() => {
   document.body.innerHTML = '<div id="map-host"></div>';
   host = document.getElementById('map-host') as HTMLElement;
-  // `fitCoordinates`가 화면을 맞추는 동안을 지나친 뒤부터 센다 (research-button.ts).
+  // Counting starts after `fitCoordinates` finishes fitting the view (research-button.ts).
   vi.useFakeTimers();
 });
 
@@ -51,12 +51,12 @@ afterEach(() => {
 const button = () => document.querySelector<HTMLElement>('.research-button');
 const visible = () => button()?.classList.contains('is-visible') ?? false;
 
-/** 화면 맞추기가 끝난 뒤로 시계를 돌린다. */
+/** Advances the clock past the end of view fitting. */
 const settled = () => vi.advanceTimersByTime(1000);
 
 describe('mountResearchButton', () => {
   it('지도를 움직이기 전에는 보이지 않는다', () => {
-    // 늘 떠 있으면 방금 받은 결과를 두고도 다시 찾으라고 권하는 꼴이다.
+    // Always showing it would suggest searching again right after getting results.
     const { map } = createFakeInavi();
     mountResearchButton(host, map, { onClick: vi.fn() });
 
@@ -65,7 +65,7 @@ describe('mountResearchButton', () => {
   });
 
   it('그리면서 화면을 맞추는 움직임은 세지 않는다', () => {
-    // 결과가 뜨자마자 버튼이 따라 뜨면 "방금 찾은 걸 또 찾으라"는 말이 된다.
+    // A button appearing with the results says "search again for what you just found".
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
 
@@ -85,7 +85,7 @@ describe('mountResearchButton', () => {
   });
 
   it('손이 떨린 정도로는 뜨지 않는다', () => {
-    // 1~2px 밀린 것까지 띄우면 깜빡인다.
+    // Showing it for a 1–2px shift would make it flicker.
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
     settled();
@@ -117,7 +117,7 @@ describe('mountResearchButton', () => {
   });
 
   it('누르면 다시 찾고 스스로 숨는다', () => {
-    // 같은 자리를 다시 찾으라고 또 권하지 않는다.
+    // Do not suggest searching the same spot again.
     const fake = createFakeInavi();
     const onClick = vi.fn();
     mountResearchButton(host, fake.map, { onClick });
@@ -131,7 +131,7 @@ describe('mountResearchButton', () => {
   });
 
   it('걷으면 버튼도 핸들러도 남지 않는다', () => {
-    // 지도를 다시 만들 때마다 갈아 끼운다. 남으면 옛 지도의 영역으로 찾는다.
+    // Replaced whenever the map is recreated. A leftover would search the old map's area.
     const fake = createFakeInavi();
     const mounted = mountResearchButton(host, fake.map, { onClick: vi.fn() });
 

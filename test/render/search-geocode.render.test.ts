@@ -51,7 +51,7 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
     const { inavi, map, clusterHandlers, infoWindowContents } = createFakeInavi();
     renderSearch(inavi, map, searchPayload);
 
-    // 클러스터러는 개별 마커에 `cluster_<n>_<index>s` 형태의 id를 준다.
+    // The clusterer gives each marker an id of the form `cluster_<n>_<index>s`.
     clusterHandlers.get('mouseenter')?.({
       target: { id: 'cluster_12_1s' },
       lngLat: { lng: 0, lat: 0 },
@@ -104,7 +104,7 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
 
     expect(markers).toHaveLength(1);
     expect(result.coordinates).toEqual([[127.1, 37.4]]);
-    // 숨긴 쪽도 건수로는 알린다.
+    // The hidden side is still reported by count.
     expect(result.summary).toBe('장소 1건');
   });
 });

@@ -24,7 +24,7 @@ const {
 beforeEach(() => {
   host.context = undefined;
   host.requestDisplayMode.mockClear();
-  // 앞 테스트에서 받아 둔 허락 값을 내려놓는다 (모듈 변수).
+  // Clear the permission value kept from the previous test (module variable).
   noteHostDisplayMode('inline');
 });
 
@@ -40,7 +40,7 @@ describe('canToggleFullscreen', () => {
   });
 
   it('호스트가 아무것도 알려 주지 않으면 거짓', () => {
-    // Optional이라 안 알려 주는 호스트가 있다. 그때 버튼을 만들면 안 된다.
+    // It is optional, so some hosts do not report it. No button must be created then.
     expect(canToggleFullscreen()).toBe(false);
 
     host.context = {};
@@ -89,9 +89,9 @@ describe('toggleFullscreen', () => {
 });
 
 describe('표시 모드는 요청 응답을 앞세운다', () => {
-  // 호스트 컨텍스트는 요청이 끝난 뒤에도 한동안 옛 값이다. 그 값만 읽으면 전체화면으로
-  // 넘어가고도 버튼이 `전체화면`인 채로 남고, 엉뚱한 버튼을 눌러 다시 그릴 때 뒤늦게
-  // 뒤집힌다 (실기에서 발견).
+  // The host context keeps the old value for a while after the request ends. Reading only that,
+  // the button stays `전체화면` (fullscreen) after switching to fullscreen, and flips late when
+  // some other button triggers a redraw.
   it('응답으로 받은 모드를 곧바로 쓴다', async () => {
     host.context = { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] };
 
@@ -105,7 +105,7 @@ describe('표시 모드는 요청 응답을 앞세운다', () => {
     host.context = { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] };
     await toggleFullscreen();
 
-    // 사용자가 호스트 UI로 창 모드로 되돌린 경우.
+    // The user switched back to inline mode through the host UI.
     host.context = { displayMode: 'inline' };
     noteHostDisplayMode('inline');
 

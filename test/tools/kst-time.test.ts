@@ -5,11 +5,11 @@ import routeTimeFixture from '../fixtures/route-time.response.json';
 import routeFixture from '../fixtures/route.response.json';
 
 /**
- * 경로 예측 탐색의 시각 인자는 **한국 시각으로 고정한다** (설계 2.8).
+ * Time arguments for predictive route search are **pinned to Korea time**.
  *
- * stdio 서버는 호스트가 띄우는 자식 프로세스라 호스트 머신의 `TZ`를 물려받는다. 예전 구현은
- * `new Date(iso)`에 지역시간 getter를 써서 **호스트가 어디에 있느냐에 따라 결과가 달라졌다.**
- * 이 테스트는 그 의존을 다시 들이지 않는지 본다.
+ * The stdio server is a child process launched by the host, so it inherits the host machine's
+ * `TZ`. The old implementation used local-time getters on `new Date(iso)`, so **the result
+ * depended on where the host was.** This test makes sure that dependency does not come back.
  */
 const ORIGINAL_TZ = process.env.TZ;
 
@@ -54,7 +54,7 @@ describe('ISO 시각을 한국 기준으로 쪼갠다', () => {
   });
 
   it('날짜를 넘기는 변환도 맞다', () => {
-    // 20:00 UTC = 다음 날 05:00 KST
+    // 20:00 UTC = 05:00 KST the next day
     expect(toDateParts('2026-09-30T20:00:00Z')).toMatchObject({
       month: 10,
       day: 1,
@@ -110,7 +110,7 @@ describe('times[]의 시각을 ISO 한 줄로 합친다', () => {
       [0, 2940],
       [1, 2700],
     ]);
-    // 본문의 다른 값도 건드리지 않는다.
+    // Other values in the body are left untouched too.
     expect(merged.data.distance).toBe(envelope.data.distance);
     expect(merged.data.paths).toEqual(envelope.data.paths);
   });
@@ -133,7 +133,7 @@ describe('times[]의 시각을 ISO 한 줄로 합친다', () => {
     const out = mergeRouteTimes(broken);
     const slot = (out.data.times as Record<string, unknown>[])[0];
 
-    // 없는 값을 0으로 메우느니 합치지 않는 편이 낫다.
+    // Better not to merge at all than to fill missing values with 0.
     expect(slot?.departAt).toBeUndefined();
   });
 });

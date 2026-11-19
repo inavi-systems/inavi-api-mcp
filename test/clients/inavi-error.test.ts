@@ -4,7 +4,7 @@ import { INaviApiError } from '@/clients/inavi-http.client';
 
 describe('adviseError', () => {
   it('쿼터 소진을 따로 가른다', () => {
-    // TSP·RDM은 일 10건뿐이다. 재시도해도 소용없고 사용자에게 알려야 한다.
+    // TSP and RDM allow only 10 calls a day. Retrying is useless; the user must be told.
     const { kind, hint } = adviseError(302);
 
     expect(kind).toBe('quota');
@@ -41,7 +41,7 @@ describe('adviseError', () => {
   });
 
   it('힌트가 "이제 무엇을 하라"를 담는다', () => {
-    // 원문만 올리면 모델이 할 수 있는 게 없다. 행동을 지시하는 동사가 들어 있어야 한다.
+    // The raw message alone leaves the model nothing to do. It must contain an action verb.
     const ACTION =
       /\b(retry|retrying|broaden|check|supply|call|tell|correct|move|reduce|split|pass|drop|change|rephrase|use)\b/i;
 
@@ -50,7 +50,8 @@ describe('adviseError', () => {
     }
   });
   it('힌트에 한글을 쓰지 않는다', () => {
-    // 모델이 읽는 문자열이다. 영문 학습 자료가 훨씬 많아 지시 준수가 더 정확하다.
+    // The model reads this string. With far more English training data, it follows
+    // instructions more accurately in English.
     for (const code of [100, 101, 102, 201, 300, 302, 400, 533, 537, 670, 691, 999]) {
       expect(adviseError(code).hint).not.toMatch(/[가-힣]/);
     }

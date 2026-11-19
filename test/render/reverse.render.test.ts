@@ -14,7 +14,8 @@ describe('detectKind', () => {
   });
 
   it('결과가 없으면 판별하지 못한다', () => {
-    // 국내 육지 밖 좌표에서는 location 키 자체가 오지 않는다. 실측으로 확인했다.
+    // For coordinates off land in South Korea, the location key is absent. Verified by real
+    // calls.
     expect(detectKind({})).toBeUndefined();
   });
 });
@@ -25,7 +26,7 @@ describe('describeLocation', () => {
   });
 
   it('건물명이 비어 있으면 도로명 주소로 대신한다', () => {
-    // 판교역 지하처럼 건물명이 빈 문자열로 오는 지점이 있다.
+    // Some points, like underground at 판교역, come with an empty building name.
     const name = describeLocation({
       bldname: '',
       roadname: '경기도 성남시 분당구 판교역로',
@@ -54,7 +55,8 @@ describe('renderReverse (실제 iNavi 리버스 지오코딩 응답 기준)', ()
     const result = renderReverse(inavi, map, payload);
 
     expect(markers).toHaveLength(1);
-    // 요청한 좌표가 아니라 응답의 좌표를 쓴다. 매칭된 주소 지점이라 미세하게 다르다.
+    // Use the response's coordinates, not the requested ones. They are the matched address
+    // point and differ slightly.
     expect(markers[0]?.position).toEqual([127.11046759, 37.40210215]);
     expect(markers[0]?.title).toBe('삼환하이펙스A동');
     expect(result.coordinates).toHaveLength(1);

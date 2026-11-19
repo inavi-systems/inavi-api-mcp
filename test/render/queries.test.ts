@@ -20,7 +20,7 @@ beforeEach(() => {
   host.callServerTool.mockClear();
 });
 
-/** 마지막 호출의 인자만 꺼내 본다. */
+/** Returns only the arguments of the last call. */
 function lastArguments(): Record<string, unknown> {
   const calls = host.callServerTool.mock.calls;
   const call = calls[calls.length - 1]?.[0] as { arguments?: Record<string, unknown> } | undefined;
@@ -29,7 +29,8 @@ function lastArguments(): Record<string, unknown> {
 
 describe('searchInBounds (이 영역 재검색)', () => {
   it('화면 영역을 좌상단(x1·y1)·우하단(x2·y2)으로 넘긴다', async () => {
-    // 스펙과 실제 API로 확인한 순서다 — x1/y1이 Extent 좌상단, x2/y2가 우하단.
+    // Order confirmed against the spec and the real API: x1/y1 is the Extent's top-left,
+    // x2/y2 its bottom-right.
     await searchInBounds({ query: '카페' }, FAKE_BOUNDS);
 
     expect(lastArguments()).toMatchObject({
@@ -42,7 +43,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
   });
 
   it('처음 검색의 조건을 물려받는다', async () => {
-    // 분류·언어·정렬을 떨구면 같은 자리를 다시 찾았는데 다른 것이 나온다.
+    // Dropping category, language or sort would return different things for the same spot.
     await searchInBounds(
       { query: '카페', language: 'en', catecode: '110100', sort: 'distance', reqcount: 50 },
       FAKE_BOUNDS,
@@ -54,13 +55,13 @@ describe('searchInBounds (이 영역 재검색)', () => {
       catecode: '110100',
       sort: 'distance',
       reqcount: 50,
-      // 템플릿이 직접 그린다. 대화에 지도를 하나 더 띄우지 않는다.
+      // The template draws it itself. No extra map is added to the conversation.
       showMap: false,
     });
   });
 
   it('결과 없음(100)은 고장이 아니라 답이다', async () => {
-    // 그대로 "오류"라고 적으면 사용자는 무엇이 깨진 줄 안다 (실기 피드백).
+    // Just saying "오류" (error) makes the user think something broke.
     host.callServerTool.mockResolvedValueOnce({
       structuredContent: {
         header: { isSuccessful: false, resultCode: 100, resultMessage: 'result not found' },
@@ -73,7 +74,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
   });
 
   it('그 밖의 실패도 사용자용 문구로 바꿔 알린다', async () => {
-    // 코드와 원문을 그대로 적으면 사용자가 할 수 있는 일이 없다 (error-text.ts).
+    // Showing the raw code and message leaves the user nothing to do (error-text.ts).
     host.callServerTool.mockResolvedValueOnce({
       structuredContent: {
         header: { isSuccessful: false, resultCode: 300, resultMessage: 'auth failed' },
@@ -84,7 +85,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
   });
 
   it('도구 실패(isError)의 모델용 힌트는 화면에 흘리지 않는다', async () => {
-    // 서버는 실패에 영문 행동 힌트를 붙여 올린다. 그건 모델의 몫이다 (261016 리뷰).
+    // The server appends English action hints to failures. Those are for the model.
     host.callServerTool.mockResolvedValueOnce({
       isError: true,
       content: [
@@ -104,8 +105,9 @@ describe('searchInBounds (이 영역 재검색)', () => {
 });
 
 /**
- * 세 가지 일(영역 재검색 · 옵션 변경 · 페이징)이 **서로 이어지려면** 템플릿이 "지금 보고 있는
- * 결과를 만든 인자"를 들고 있어야 한다. 모델이 부른 인자만 보면 템플릿이 한 일이 매번 지워진다.
+ * For the three actions (area re-search, option change, paging) **to build on each other**, the
+ * template must hold "the arguments that produced the current result". Looking only at the
+ * model's arguments erases what the template did each time.
  */
 describe('다시 부른 인자가 다음 기준이 된다', () => {
   it('영역을 바꾸면 그 영역이 기준이 된다', async () => {
@@ -154,8 +156,8 @@ describe('다시 부른 인자가 다음 기준이 된다', () => {
   });
 
   it('영역에 맞는 좌표 칸만 싣는다', async () => {
-    // `area="bbox"`에 radius를, `area="radius"`에 x2/y2를 함께 보내면 무엇으로 찾았는지가
-    // 인자만 봐서는 모호해진다.
+    // Sending radius with `area="bbox"`, or x2/y2 with `area="radius"`, makes it unclear from
+    // the arguments alone what the search used.
     await runSearch({ query: '카페', area: 'radius', x1: 127.1, y1: 37.4, radius: 500, x2: 1 });
 
     expect(lastArguments()).toMatchObject({ area: 'radius', radius: 500 });
@@ -164,13 +166,14 @@ describe('다시 부른 인자가 다음 기준이 된다', () => {
 });
 
 /**
- * 경로를 옵션만 바꿔 다시 부르는 길 (레일의 `탐색`·`차종`).
+ * Re-calling a route with only options changed (the rail's `탐색` and `차종`: search option and
+ * vehicle type).
  */
 describe('runRoute (경로 옵션 바꿔 다시 찾기)', () => {
   it('빠져 온 좌표를 되꽂는다', async () => {
-    // 경로 좌표는 대화 부담을 줄이려고 본문에서 빠져 `_meta.routeCoords`로 온다. 모델이
-    // 부른 결과는 main.ts가 되꽂아 주지만, 템플릿이 스스로 부른 결과는 그 길을 지나지
-    // 않아 **`경로 좌표가 없습니다`**가 떴다 (실기 피드백).
+    // To lighten the conversation, route coordinates leave the body and arrive in
+    // `_meta.routeCoords`. main.ts puts them back for model-made calls, but the template's own
+    // calls skipped that path and showed **`경로 좌표가 없습니다`** (no route coordinates)
     host.callServerTool.mockResolvedValueOnce({
       structuredContent: { header: { isSuccessful: true }, data: { paths: [{}] } },
       _meta: {
@@ -207,7 +210,7 @@ describe('runRoute (경로 옵션 바꿔 다시 찾기)', () => {
 });
 
 /**
- * 주변 분류 검색의 쪽 넘기기. **결과를 만든 도구를 그대로** 다시 부른다.
+ * Paging for nearby category search. Re-calls **the same tool that made the result**.
  */
 describe('runSearch — 주변 분류 검색', () => {
   const NEARBY = {
@@ -236,7 +239,8 @@ describe('runSearch — 주변 분류 검색', () => {
   });
 
   it('건수를 채우지 않는다 — 첫 쪽이 도구 기본값(20건)으로 왔다', async () => {
-    // 통합 검색 쪽처럼 30을 채우면 첫 쪽 20건 다음이 `21–50`이 되어 쪽 크기가 어긋난다.
+    // Filling to 30 as unified search does would make the page after the first 20 be `21–50`,
+    // breaking the page size.
     await runSearch(NEARBY, 'search_nearby_category');
 
     expect(lastArguments().reqcount).toBeUndefined();
@@ -246,7 +250,8 @@ describe('runSearch — 주변 분류 검색', () => {
 });
 
 /**
- * 지오코딩의 쪽 넘기기. 주변 분류 검색과 같은 결이다 — 조건을 그대로 두고 쪽만 옮긴다.
+ * Paging for geocoding. Same approach as nearby category search: keep the conditions, move
+ * only the page.
  */
 describe('runSearch — 지오코딩', () => {
   const GEOCODE = {

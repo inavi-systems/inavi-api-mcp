@@ -117,10 +117,10 @@ describe('renderEntryPoints (실제 최적 지점 검색 응답 기준)', () => 
     const arrow = (icon as HTMLElement).querySelector<HTMLImageElement>('.entry-arrow');
     expect(arrow?.style.transform).toBe('rotate(180deg)');
 
-    // 번호 핀을 **바꿔 끼운다.** 물방울이 남아 있으면 화살표와 겹쳐 보인다 (실기 피드백).
+    // **Replaces** the numbered pin. A leftover teardrop would overlap the arrow.
     expect((icon as HTMLElement).querySelectorAll('img')).toHaveLength(1);
     expect((icon as HTMLElement).textContent).toBe('');
-    // 그림은 핀과 같은 자리에서 온다 — 색을 채우고 흰 테를 두른다.
+    // The image comes from the same place as the pin: filled with color, with a white outline.
     expect(arrow?.src).toContain('stroke%3D%22%23FFFFFF%22');
   });
 

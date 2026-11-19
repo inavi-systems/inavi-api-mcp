@@ -54,7 +54,7 @@ describe('buildSearchReport', () => {
   });
 
   it('상위 5건까지만 싣는다', () => {
-    // 대용량 대응으로 줄여 둔 것을 여기서 도로 늘리면 안 된다.
+    // What was trimmed to handle large payloads must not grow back here.
     const text = buildSearchReport('찾았다', payloadOf(20));
 
     expect(text).toContain('5. 장소 5');
@@ -119,15 +119,15 @@ describe('reportToModel', () => {
   });
 
   it('호스트가 안 받아도 던지지 않고 거짓을 돌려준다', async () => {
-    // 규격상 Optional이라 지원하지 않는 호스트가 있다. 지도는 그대로 돌아야 한다.
+    // Optional in the spec, so some hosts do not support it. The map must still work.
     host.updateModelContext.mockImplementation(() => Promise.reject(new Error('unsupported')));
 
     await expect(reportToModel('안녕')).resolves.toBe(false);
   });
 
   it('호스트가 능력을 선언하지 않으면 부르지도 않는다', async () => {
-    // `resolve`를 성공으로 믿었더니, 조용히 삼키는 호스트에서 우리는 성공으로 세고
-    // 사용자는 아무 안내도 못 받았다 (S2 실기). 부르기 전에 능력부터 본다.
+    // Trusting `resolve` as success meant that on hosts that silently drop it, we counted a
+    // success and the user got no notice. Check capabilities before calling.
     host.getHostCapabilities.mockImplementation(() => ({}));
 
     await expect(reportToModel('안녕')).resolves.toBe(false);
@@ -135,8 +135,8 @@ describe('reportToModel', () => {
   });
 
   it('글 블록을 안 받는다고 하면 부르지 않는다', async () => {
-    // 능력 값은 불리언이 아니라 모달리티 목록이다. 객체가 있다는 것만 보면
-    // `{}`(받긴 하는데 지원 모달리티는 없음)을 통과시킨다.
+    // The capability is a list of modalities, not a boolean. Checking only that an object
+    // exists would let `{}` (accepted, but no supported modality) through.
     host.getHostCapabilities.mockImplementation(() => ({ updateModelContext: {} }));
 
     await expect(reportToModel('안녕')).resolves.toBe(false);

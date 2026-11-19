@@ -12,7 +12,7 @@ import {
 
 describe('focusZoom (목록을 눌렀을 때 당겨 볼 배율)', () => {
   it('멀리서 보고 있으면 건물이 구분되는 정도로 당긴다', () => {
-    // 가운데로 옮기기만 하면 결과가 몰려 있을 때 어느 핀인지 집어내지 못한다 (실기 피드백).
+    // Just centering it does not single out the pin when results are bunched.
     expect(focusZoom(13)).toBeGreaterThan(13);
     expect(focusZoom(15)).toBe(focusZoom(13));
   });
@@ -23,14 +23,14 @@ describe('focusZoom (목록을 눌렀을 때 당겨 볼 배율)', () => {
 });
 
 describe('clusterThresholds (뭉친 개수 → 단계)', () => {
-  // `steps`는 개수가 아니라 **전체 중 몇 %가 뭉쳤는지**를 받는다. SDK 기본값은 마커가
-  // 수백 개일 때를 가정한 값이라, 47개짜리 결과에서는 7개 뭉친 것도 10%를 넘어 전부
-  // 같은 단계로 떨어졌다 — 크기가 다 같아 보이던 이유다 (실기 피드백).
+  // `steps` takes **the percentage of all markers clustered**, not a count. The SDK default
+  // assumes hundreds of markers, so in a 47-marker result even a cluster of 7 exceeded 10% and
+  // all fell into the same step; that is why they all looked the same size.
   it('마커 수에 맞춰 문턱을 되돌린다', () => {
     const steps = clusterThresholds(47);
 
     expect(steps).toHaveLength(4);
-    // 20개부터 가장 큰 단계. 47개 중 20개면 약 43%다.
+    // 20 or more is the largest step. 20 of 47 is about 43%.
     expect(steps[0]).toBeCloseTo(20 / 47, 5);
     expect(steps[3]).toBeCloseTo(2 / 47, 5);
   });
@@ -75,7 +75,8 @@ describe('목록 ↔ 마커 잇기', () => {
 
     resetMarkerLinks();
     createPinElement('1', '#000');
-    // 경로·행렬처럼 목록이 지표 나열이면 짝이 맞지 않는다. 엉뚱한 핀을 가리키지 않는다.
+    // When the list is metrics, as for routes and matrices, rows do not pair with pins. Do not
+    // point at the wrong pin.
     expect(linkMarkersToList(buildList(3))).toBe(false);
   });
 
@@ -140,8 +141,8 @@ describe('목록 ↔ 마커 잇기', () => {
   });
 
   it('지도 쪽에서 불러도 목록을 펼쳐 그 줄을 가리킨다', () => {
-    // 클러스터러는 아이콘 노드를 **복제**해서 올리므로 원본 핀에 건 리스너가 돌지 않는다.
-    // 클러스터를 쓰는 렌더러는 클러스터러 이벤트에서 이 통로를 부른다 (render/search.ts).
+    // The clusterer places **clones** of icon nodes, so listeners on the original pins never
+    // fire. Renderers using clusters call this path from clusterer events (render/search.ts).
     let revealed = 0;
     createPinElement('1', '#000');
     createPinElement('2', '#000');
@@ -167,13 +168,14 @@ describe('목록 ↔ 마커 잇기', () => {
   });
 
   it('목록에 마우스를 올리면 **화면에 있는** 마커가 켜진다', () => {
-    // 뭉쳐 올린 결과에서는 클러스터러가 아이콘을 **복제해** 지도에 올린다. 우리가 든 원본만
-    // 칠하면 화면에서는 아무 일도 일어나지 않았다 (실기 피드백 — 반대 방향만 돌고 있었다).
+    // In clustered results the clusterer puts **clones** of icons on the map. Highlighting only
+    // the originals we held changed nothing on screen (only the other direction
+    // worked).
     const pins = [createPinElement('1', '#000'), createPinElement('2', '#000')];
     const list = buildList(2);
     linkMarkersToList(list);
 
-    // 지도에 올라간 것은 복제본이다. 원본은 어디에도 붙어 있지 않다.
+    // What is on the map is the clone. The original is attached nowhere.
     const onMap = pins.map((pin) => pin.cloneNode(true) as HTMLElement);
     onMap.forEach((clone) => document.body.append(clone));
 
@@ -185,8 +187,8 @@ describe('목록 ↔ 마커 잇기', () => {
   });
 
   it('마커에 마우스를 올리면 목록이 따라 켜지고 그 줄로 굴러간다', () => {
-    // 켜기만 하면 목록 밖에 있는 줄은 티가 나지 않아 "마커에 올려도 목록이 반응하지
-    // 않는다"로 읽힌다 (실기 피드백 — Claude Desktop 기본 지도는 양쪽이 다 된다).
+    // Only highlighting it leaves rows outside the visible list unnoticed, which reads as "the
+    // list does not react to hovering a marker" (other map tools work both ways).
     const pins = [createPinElement('1', '#000'), createPinElement('2', '#000')];
     const list = buildList(2);
     const items = [...list.querySelectorAll<HTMLElement>('.result-item')];

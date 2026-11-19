@@ -4,9 +4,9 @@ import { matrixOptionSelects, type MatrixArguments } from '../../ui/src/rail/mat
 import { mountMapRail } from '../../ui/src/rail/map-rail';
 
 /**
- * 레일의 고르는 줄 — **거리 행렬 편** (matrix-options.ts).
+ * The rail's option row: **distance matrix** (matrix-options.ts).
  *
- * `교통` 하나만 연다. 차량 제원은 숫자라 고르는 줄로 만들 수 없다.
+ * Only `교통` (traffic) is exposed. Vehicle specs are numbers and cannot be an option row.
  */
 
 const MATRIX: MatrixArguments = {

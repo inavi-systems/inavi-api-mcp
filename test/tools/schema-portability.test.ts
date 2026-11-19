@@ -33,17 +33,16 @@ import pedestrianFixture from '../fixtures/route-pedestrian.response.json';
 import optimizeFixture from '../fixtures/route-optimize-points-10.response.json';
 
 /**
- * 발행하는 JSON Schema가 호스트를 가리지 않도록 지킨다.
+ * Keeps the published JSON Schema working on every host.
  *
- * 이 저장소는 이미 같은 종류의 사고를 겪었다 — `stripToolSchemaDialect`는 `$schema` 태그
- * 하나가 Claude Desktop의 도구 호출을 **에러도 없이** 멈춰 세워서 생긴 것이다.
- * MCP Inspector의 Schema portability 검사가 같은 것을 본다.
+ * This repo has already had an incident of this kind: `stripToolSchemaDialect` exists because a
+ * single `$schema` tag stalled tool calls in Claude Desktop **without any error**.
+ * MCP Inspector's Schema portability check looks at the same thing.
  *
- * 형제 서버도 같은 경고를 같은 방식으로 닫았다
- * (`fix(api-specs): state the object shape of the dereferenced OAS fragments`).
+ * INAVI Maps Docs MCP Server resolved the same warning the same way.
  */
 
-/** SDK가 `tools/list`에 실을 때와 같은 설정으로 변환한다. */
+/** Converts with the same settings the SDK uses for `tools/list`. */
 function toJsonSchema(shape: Record<string, z.ZodTypeAny>): Record<string, unknown> {
   const obj = normalizeObjectSchema(shape);
   if (!obj) throw new Error('스키마를 변환하지 못했습니다.');
@@ -69,7 +68,10 @@ const SCHEMAS = DATA_SCHEMAS.map(
   ([name, data]) => [name, toJsonSchema(dataEnvelopeOutputSchema(data, name))] as const,
 );
 
-/** 값을 실제로 제약하는 키워드. 하나도 없으면 그 자리는 `true`와 같아 아무거나 통과시킨다. */
+/**
+ * Keywords that actually constrain a value. With none, the node equals `true` and accepts
+ * anything.
+ */
 const VALIDATION_KEYWORDS = new Set([
   'type',
   'enum',
@@ -105,7 +107,9 @@ const VALIDATION_KEYWORDS = new Set([
 
 type Visit = (node: Record<string, unknown>, path: string) => void;
 
-/** 스키마 노드를 모두 훑는다. `additionalProperties: true`는 키워드의 값이지 노드가 아니다. */
+/**
+ * Walks every schema node. `additionalProperties: true` is a keyword's value, not a node.
+ */
 function walk(node: unknown, path: string, visit: Visit): void {
   if (node === null || typeof node !== 'object' || Array.isArray(node)) return;
   const schema = node as Record<string, unknown>;
@@ -128,13 +132,13 @@ describe('발행 스키마의 호환성', () => {
       if (!Object.keys(node).some((key) => VALIDATION_KEYWORDS.has(key))) empty.push(path);
     });
 
-    // z.unknown()이 이런 자리를 만든다. anyObject()를 쓸 것.
+    // z.unknown() produces such nodes. Use anyObject().
     expect(empty).toEqual([]);
   });
 
   it.each(SCHEMAS)('%s — 내부 포인터($ref)를 쓰지 않는다', (_name, schema) => {
-    // 한 스키마 안에서 zod 인스턴스를 공유하면 변환이 뒤쪽을 $ref로 가리킨다.
-    // 포인터를 풀지 않는 클라이언트에게는 그 자리의 스키마가 통째로 사라진다.
+    // Sharing a zod instance within one schema makes the conversion point later uses at a $ref.
+    // For clients that do not resolve pointers, the schema at that spot disappears entirely.
     expect(JSON.stringify(schema)).not.toContain('$ref');
   });
 
@@ -144,12 +148,12 @@ describe('발행 스키마의 호환성', () => {
       if (node.additionalProperties === false) closed.push(path);
     });
 
-    // 선언하지 않은 필드도 그대로 통과시킨다. openObject()를 쓸 것.
+    // Lets undeclared fields pass through as is. Use openObject().
     expect(closed).toEqual([]);
   });
 
   it('봉투 자체는 닫아 둔다', () => {
-    // { header, data }는 우리가 만든다. 다른 것이 섞일 자리가 없다.
+    // We build { header, data } ourselves. Nothing else can get mixed in.
     for (const [, schema] of SCHEMAS) {
       expect(schema.additionalProperties).toBe(false);
       expect(schema.required).toEqual(['header', 'data']);
@@ -158,12 +162,12 @@ describe('발행 스키마의 호환성', () => {
 });
 
 /**
- * SDK는 응답을 내보내기 전에 `structuredContent`를 이 스키마로 검증하고, 실패하면 도구 호출을
- * 에러로 만든다. 즉 **스키마가 거절하는 응답은 런타임 장애**다.
+ * Before sending a response, the SDK validates `structuredContent` against this schema and turns
+ * the tool call into an error on failure. So **a response the schema rejects is a runtime outage**.
  */
 /**
- * 응답을 그대로 내보내지 않는 도구는 **내보내는 모양 그대로** 검사해야 한다.
- * 다섯 번째 자리가 봉투를 만든 뒤 도구가 더 하는 일이다.
+ * Tools that do not send the response as is must be checked **in the exact shape they send**.
+ * The fifth slot is the extra work a tool does after building the envelope.
  */
 type Fixture = [string, z.ZodTypeAny, unknown, EnvelopeShape, ((e: DataEnvelope) => DataEnvelope)?];
 
@@ -174,9 +178,9 @@ const FIXTURES: Fixture[] = [
   ['지오코딩', geocodeDataSchema, geocodeFixture, 'rename'],
   ['리버스 지오코딩', reverseGeocodeDataSchema, reverseFixture, 'rename'],
   ['최적 지점', optimalPositionDataSchema, entryPointsFixture, 'asIs'],
-  // isHighWay는 틀린 값이라 떼고 내보낸다 (drop-ishighway.ts).
+  // isHighWay is wrong, so it is dropped before sending (drop-ishighway.ts).
   ['경로 탐색', routeDataSchema, routeFixture, 'unwrap', dropIsHighWay],
-  // times[]의 시각을 ISO 한 줄로 합쳐 내보낸다 (kst-time.ts).
+  // The times[] parts are merged into one ISO string before sending (kst-time.ts).
   [
     '경로 예측',
     routeDataSchema,
@@ -202,8 +206,8 @@ describe('실제 응답이 출력 스키마를 통과한다', () => {
   it.each(FIXTURES)(
     '%s — 선언이 실제 필드를 모두 덮는다',
     (_label, dataSchema, raw, shape, after) => {
-      // 통과만으로는 부족하다. 본문을 열어 뒀으니 선언에 없는 필드도 그냥 통과한다.
-      // 그런데 선언에 없으면 모델이 그 필드의 뜻을 알 길이 없다. 그래서 따로 센다.
+      // Passing is not enough. The body is open, so undeclared fields pass too.
+      // But if a field is undeclared, the model cannot know what it means. So count them.
       const envelope = (after ?? identity)(toDataEnvelope(raw, shape));
       const schema = toJsonSchema(dataEnvelopeOutputSchema(dataSchema, 'x'));
       const data = (schema.properties as Record<string, unknown>).data;
@@ -218,10 +222,10 @@ describe('실제 응답이 출력 스키마를 통과한다', () => {
 const identity = (envelope: DataEnvelope): DataEnvelope => envelope;
 
 /**
- * 값과 스키마를 나란히 훑어 **선언에 없는 키**를 모은다.
+ * Walks the value and the schema side by side and collects **undeclared keys**.
  *
- * `subpoi.poi[]`처럼 일부러 열어 둔 자리(`properties`가 비어 있고 `additionalProperties: true`)는
- * 세지 않는다 — 모양을 밝히지 않기로 한 곳이다.
+ * Deliberately open spots like `subpoi.poi[]` (empty `properties` and
+ * `additionalProperties: true`) are not counted: their shape was intentionally left unstated.
  */
 function findUndeclared(value: unknown, schema: unknown, path: string): string[] {
   if (!schema || typeof schema !== 'object') return [];
@@ -233,7 +237,7 @@ function findUndeclared(value: unknown, schema: unknown, path: string): string[]
   if (value === null || typeof value !== 'object') return [];
 
   const properties = node.properties ?? {};
-  // 모양을 밝히지 않기로 한 자리는 건너뛴다.
+  // Skip spots whose shape was intentionally left unstated.
   if (Object.keys(properties).length === 0) return [];
 
   return Object.entries(value).flatMap(([key, child]) =>

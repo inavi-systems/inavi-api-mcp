@@ -47,8 +47,8 @@ describe('filterPoiByCategory', () => {
   it('건수는 손대지 않는다 — 요약이 "N건 · 전체 M건"으로 짝을 맞춘다', () => {
     const filtered = filterPoiByCategory(payloadOf('카페', '음식점', '쇼핑'), '카페');
 
-    // 거른 수는 `poi.length`가, 원본 수는 `totalcount`·`poitotalcount`가 말한다.
-    // 여기서 건수까지 줄이면 "19건 중 4건을 보는 중"을 말할 수 없다.
+    // `poi.length` gives the filtered count; `totalcount` and `poitotalcount` the original.
+    // Reducing the counts here too would make "showing 4 of 19" impossible.
     expect(filtered?.data?.poi).toHaveLength(1);
     expect(filtered?.data?.totalcount).toBe(3);
   });
@@ -68,7 +68,7 @@ describe('filterPoiByCategory', () => {
   });
 
   it('걸러 낼 것이 없으면 같은 객체를 돌려준다', () => {
-    // render-host가 객체 동일성으로 필터 유지 여부를 판단한다.
+    // render-host uses object identity to decide whether to keep the filter.
     const payload = payloadOf('카페', '카페');
 
     expect(filterPoiByCategory(payload, '카페')).toBe(payload);

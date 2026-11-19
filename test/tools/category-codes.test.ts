@@ -16,7 +16,7 @@ describe('findCategoryCodes', () => {
   });
 
   it('같은 등급에서는 상위 계층을 먼저 둔다', () => {
-    // 100600 카페가 100604 스타벅스DT보다 앞에 와야 쓸모가 있다.
+    // Useful only if 100600 (cafe) comes before 100604 (Starbucks drive-thru).
     const result = codes('카페', 20);
     expect(result.indexOf('100600')).toBeLessThan(result.indexOf('100604'));
   });
@@ -27,7 +27,7 @@ describe('findCategoryCodes', () => {
   });
 
   it('상위 분류 이름으로 하위 브랜드까지 찾는다', () => {
-    // "편의점"에 GS25·CU가 함께 걸려야 분류 전체를 다룰 수 있다.
+    // "편의점" (convenience store) must match both GS25 and CU to cover the whole category.
     const result = codes('편의점', 30);
     expect(result).toContain('110701');
     expect(result).toContain('110704');

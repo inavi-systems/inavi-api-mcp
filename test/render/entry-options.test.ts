@@ -4,9 +4,9 @@ import { entryPointSelects, type EntryPointArguments } from '../../ui/src/rail/e
 import { mountMapRail } from '../../ui/src/rail/map-rail';
 
 /**
- * 레일의 고르는 줄 — **진입 지점 편** (entry-options.ts).
+ * The rail's option row: **entry points** (entry-options.ts).
  *
- * `종류` 하나만 연다. `count`는 진입로가 몇 개뿐이라 고를 일이 없다 (261020 피드백).
+ * Only `종류` (type) is exposed. There are only a few entrances, so `count` needs no choice.
  */
 
 const ENTRY: EntryPointArguments = { posX: 127.11, posY: 37.4, kind: 'car', count: 5 };

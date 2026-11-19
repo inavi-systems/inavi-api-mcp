@@ -4,9 +4,10 @@ import { dropMatrixText } from '@/tools/common/drop-duplicates';
 import matrixFixture from '../fixtures/route-distance-matrix.response.json';
 
 /**
- * 중복 필드 생략 (설계 1.3).
+ * Omitting duplicate fields.
  *
- * 좌표 배열과 달리 `_meta`로 보내지 않는다. 되살리는 데 서버가 보관한 값이 필요 없기 때문이다.
+ * Unlike coordinate arrays, these are not sent via `_meta`: restoring them needs no value kept
+ * by the server.
  */
 interface Measure {
   value?: number;

@@ -24,7 +24,7 @@ describe('stripToolSchemaDialect', () => {
     stripToolSchemaDialect(message);
 
     expect(JSON.stringify(message)).not.toContain('draft-07');
-    // 스키마의 나머지 내용은 손대지 않는다.
+    // The rest of the schema is left untouched.
     expect(message.result.tools[0]?.inputSchema.type).toBe('object');
   });
 

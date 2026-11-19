@@ -8,7 +8,10 @@ import { enveloped } from './envelope';
 import { createFakeInavi } from './fake-inavi';
 import type { ToolPayload } from '../../ui/src/shared/payload';
 
-/** 서버의 `mergeRouteTimes`가 하는 일. 픽스처는 원본이라 아직 다섯 숫자로 나뉘어 있다. */
+/**
+ * What the server's `mergeRouteTimes` does. Fixtures are raw, so times are still split into
+ * five numbers.
+ */
 function mergedTimes(payload: ToolPayload): ToolPayload {
   const slots = (payload.data as { times?: Record<string, unknown>[] } | undefined)?.times ?? [];
   for (const slot of slots) {
@@ -85,7 +88,7 @@ describe('predictedTimeRows', () => {
       arriveAt: '2026-09-30T08:49:00+09:00',
     };
 
-    // Date를 거쳤다면 UTC 호스트에서 전날 23시가 됐을 값이다.
+    // Had it gone through Date, a UTC host would have shown 23:00 the previous day.
     expect(new Date(slot.departAt).getUTCHours()).toBe(23);
     expect(predictedTimeRows({ times: [slot] })[0]).toEqual(['출발 시각', '9월 30일 08:00']);
   });
@@ -108,7 +111,7 @@ describe('renderRoute의 예측 시각 줄', () => {
 
     expect(result.listHtml).not.toContain('출발');
     expect(result.listHtml).not.toContain('도착 예정');
-    // 기본 줄은 그대로다.
+    // The default rows stay as they are.
     expect(result.listHtml).toContain('총 거리');
     expect(result.listHtml).toContain('탐색 옵션');
   });

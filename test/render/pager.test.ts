@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageTotal, renderPager } from '../../ui/src/panel/pager';
 
 /**
- * 쪽 넘기기 — 예전에는 **프롬프트를 다시 적어야만** 다음 결과를 볼 수 있었다 (261016 리뷰).
+ * Paging. The next results used to be reachable **only by retyping the prompt**.
  */
 
 let host: HTMLElement;
@@ -18,7 +18,7 @@ const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('.pager-b
 
 describe('renderPager', () => {
   it('한 쪽에 다 들어오면 만들지 않는다', () => {
-    // 알려 주는 것 없이 자리만 차지한다.
+    // It tells nothing and only takes up space.
     renderPager(host, { start: 0, count: 30, total: 12, onMove: vi.fn() });
 
     expect(host.hidden).toBe(true);
@@ -40,7 +40,8 @@ describe('renderPager', () => {
   });
 
   it('마지막 쪽에서는 다음이 눌리지 않는다', () => {
-    // 끝에서 한 번 더 부르면 빈 결과가 오고 "결과 없음"이 뜬다 — 넘어간 것도 아닌 상태다.
+    // One more call at the end returns nothing and shows "결과 없음" (no results), which is not
+    // really a page turn.
     renderPager(host, { start: 260, count: 20, total: 263, onMove: vi.fn() });
 
     expect(range()).toBe('261–263 / 263건');
@@ -69,7 +70,8 @@ describe('renderPager', () => {
 
 describe('pageTotal', () => {
   it('지오코딩은 totalcount로 센다 — admtotalcount는 이번에 받은 건수다', () => {
-    // `남양` 10건 요청의 실제 응답 (2026-10-20). admtotalcount를 믿으면 쪽 넘김 줄이 사라진다.
+    // Real response to a 10-result `남양` request (2026-10-20). Trusting admtotalcount makes the
+    // pager row disappear.
     const data = { totalcount: 17, admtotalcount: 10, admcount: 10 };
 
     expect(pageTotal(data, 'address', 'geocode_address')).toBe(17);

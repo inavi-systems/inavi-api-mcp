@@ -9,10 +9,11 @@ import {
 import { mountMapRail } from '../../ui/src/rail/map-rail';
 
 /**
- * 레일의 고르는 줄 — **자동차 경로 편** (route-options.ts).
+ * The rail's option row: **car routes** (route-options.ts).
  *
- * 가르는 기준은 통합 검색과 같다 (261016 리뷰). 출발·도착·경유지는 필수라 `대화로` 넘기고,
- * 탐색 기준과 차종만 여기서 바꾼다.
+ * Split the same way as unified search. Origin, destination and waypoints are
+ * required, so they go `대화로` (to the conversation); only search criteria and vehicle type
+ * change here.
  */
 
 const ROUTE: RouteArguments = {
@@ -89,7 +90,7 @@ describe('routeOptionSelects', () => {
   });
 
   it('줄이 둘이어도 꼬리표가 제 칸을 가리킨다', () => {
-    // id가 겹치면 꼬리표를 눌렀을 때 엉뚱한 칸이 열린다.
+    // Duplicate ids would make clicking a label open the wrong field.
     mount();
 
     const ids = [...document.querySelectorAll<HTMLSelectElement>('.option-select')].map(
@@ -100,7 +101,7 @@ describe('routeOptionSelects', () => {
 });
 
 /**
- * 도보 편. 자동차와 옵션 체계가 달라 줄도 따로다 (walking.tool.ts).
+ * Walking. Its options differ from cars, so it has its own row (walking.tool.ts).
  */
 const WALK: WalkingArguments = {
   startX: 127.11,

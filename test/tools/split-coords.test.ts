@@ -26,13 +26,13 @@ describe('splitPathCoords', () => {
       expect(path).not.toHaveProperty('coords');
     });
 
-    // 구간별 교통 상황·거리는 모델이 답을 만드는 근거라 남긴다.
+    // Per-segment traffic and distance stay: the model builds its answer from them.
     expect(pathsOf(body)[0]).toMatchObject({
       traffic_color: (pathsOf(before)[0] as { traffic_color: string }).traffic_color,
       distance: (pathsOf(before)[0] as { distance: number }).distance,
     });
 
-    // 요약값도 그대로.
+    // Summary values stay as is too.
     expect(body.data).toMatchObject({
       distance: routeFixture.route.data.distance,
       spend_time: routeFixture.route.data.spend_time,
@@ -80,7 +80,7 @@ describe('splitPathCoords', () => {
       expect(path).not.toHaveProperty('coords');
     });
 
-    // 스펙에 없지만 실제로 오는 값들이다. 자동차 렌더러가 그대로 쓸 수 있다.
+    // Not in the spec, but these values do arrive. The car renderer can use them as is.
     expect(pathsOf(body)[0]).toHaveProperty('traffic_color');
   });
 
@@ -134,7 +134,7 @@ describe('splitPolygonCoords', () => {
 
     polygonListsOf(body).forEach((list) => {
       expect(list).not.toHaveProperty('polygon');
-      // count가 남아 모델이 규모를 알 수 있다.
+      // count remains, so the model can tell the size.
       expect(list).toHaveProperty('count');
     });
 
@@ -184,7 +184,7 @@ describe('splitPolygonCoords', () => {
   });
 
   it('polygonlist가 배열이 아니면 아무것도 하지 않는다', () => {
-    // 스펙은 객체로 선언한다. 그 모양이 실제로 오더라도 값을 잃지 않아야 한다.
+    // The spec declares an object. If that shape actually arrives, no value may be lost.
     const input = toDataEnvelope(
       { header: {}, polygon: { polygondata: [{ polygonlist: { count: 1, polygon: [] } }] } },
       'rename',

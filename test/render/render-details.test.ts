@@ -11,12 +11,12 @@ import { drawSearchArea } from '../../ui/src/map/overlays';
 import { BOUNDARY_STYLE } from '../../ui/src/map/map-colors';
 import { clusterIconDataUri } from '../../ui/src/render/pin';
 
-/** Claude Desktop 실기 검증에서 드러난 것들을 고정한다. */
+/** Locks in fixes for problems seen while using the map in Claude Desktop. */
 
 const routePayload = enveloped(routeFixture, 'unwrap');
 
 describe('경유지 핀 (F12)', () => {
-  // 자동차 경로는 `point_type`에 `V`를 싣지 않는다. 핀은 요청에서 끌어온다.
+  // Car routes do not put `V` in `point_type`. Pins are taken from the request.
   it('자동차 경로는 요청한 경유지를 경로 위에 붙여 찍는다', () => {
     const { inavi, map, markers } = createFakeInavi();
 
@@ -36,7 +36,7 @@ describe('경유지 핀 (F12)', () => {
           ],
         },
       },
-      // 경로에서 벗어난 요청 좌표. 선 위로 붙여야 한다.
+      // A requested coordinate off the route. It must be snapped onto the line.
       { vias: [[127.15, 37.405]] },
     );
 
@@ -58,7 +58,7 @@ describe('경유지 핀 (F12)', () => {
       },
     });
 
-    // 출발 + 경유 2 + 도착
+    // origin + 2 waypoints + destination
     expect(markers).toHaveLength(4);
     expect(markers.map((marker) => marker.title)).toEqual([
       '출발지',
@@ -101,8 +101,9 @@ describe('경로 요약 줄 (F9·F10·F11)', () => {
       data: { toll_fee: 800, paths: [{ coords: [{ x: 127.1, y: 37.4 }] }] },
     });
 
-    // 고속도로를 14km 달려도 false로 오던 값이라 응답에서 뺐다 (drop-ishighway.ts).
-    // 근거가 없으므로 화면에도 줄을 만들지 않는다 — `-`를 적으면 자리만 차지한다.
+    // This value came back false even after 14 km on a highway, so it was dropped from the
+    // response (drop-ishighway.ts). With nothing to go on, no row is shown either: a `-` would
+    // only take up space.
     expect(rendered.listHtml).not.toContain('고속도로 포함');
   });
 
@@ -124,7 +125,8 @@ describe('경로 요약 줄 (F9·F10·F11)', () => {
       '택시',
     );
 
-    // `"일반,모범"`을 그대로 찍으면 `6500,11500원`이 되어 한 금액으로 읽힌다 (실기 확인).
+    // Printing `"일반,모범"` (regular, deluxe) as is gives `6500,11500원`, which reads as one
+    // amount.
     const both = renderRoute(inavi, map, {
       data: { totalTaxiFare: '21100,28600', paths },
     }).listHtml;
@@ -134,7 +136,7 @@ describe('경로 요약 줄 (F9·F10·F11)', () => {
     expect(both).toContain('28,600원');
     expect(both).not.toContain('21100,28600');
 
-    // 한 칸만 오면 어느 쪽인지 알 수 없어 꼬리표를 붙이지 않는다.
+    // With only one value, there is no telling which it is, so no label is added.
     const one = renderRoute(inavi, map, { data: { totalTaxiFare: '6500', paths } }).listHtml;
     expect(one).toContain('예상 택시 요금');
     expect(one).toContain('6,500원');
@@ -160,7 +162,7 @@ describe('장소 ↔ 주소 전환 (F1)', () => {
   const bothKinds = {
     data: {
       poi: [{ name1: '일프레소', dpx: '127.111', dpy: '37.3948' }],
-      // 반경 500m를 물었는데 289km 밖에서 딸려 온 실제 사례.
+      // A real case: asked for a 500 m radius, got a result 289 km away.
       adm: [{ address: '경상남도 김해시 관동동', posx: '128.806485', posy: '35.176094' }],
     },
   };
@@ -186,8 +188,9 @@ describe('장소 ↔ 주소 전환 (F1)', () => {
   it('주소 마커는 장소와 모양이 다르다', () => {
     const { inavi, map, markers } = createFakeInavi();
 
-    // 모양은 하나로 통일하고 **색만** 바꾼다. 세 가지 문법이 섞여 보인다는 피드백을 받아
-    // 작은 점·SDK 기본 마커를 걷어내고 전부 같은 물방울 핀으로 모았다 (render/pin.ts).
+    // One shape for all; **only the color** changes. Three visual styles on one map looked
+    // mixed, so small dots and SDK default markers were replaced with one teardrop pin
+    // (render/pin.ts).
     renderSearch(inavi, map, bothKinds, { view: 'address' });
     const addressIcon = markers[0]?.icon as HTMLElement | undefined;
     expect(addressIcon?.className).toBe('map-pin');
@@ -197,14 +200,15 @@ describe('장소 ↔ 주소 전환 (F1)', () => {
     const placeIcon = places.markers[0]?.icon as HTMLElement | undefined;
     expect(placeIcon?.className).toBe('map-pin');
 
-    // 모양이 같으므로 **색**으로 갈린다.
+    // The shape is the same, so they differ by **color**.
     const colorOf = (icon: HTMLElement | undefined) =>
       icon?.querySelector('span')?.style.color ?? '';
     expect(colorOf(placeIcon)).not.toBe(colorOf(addressIcon));
   });
 
   it('전체 건수는 보고 있는 종류의 것만 쓴다', () => {
-    // `totalcount`는 장소와 주소를 합친 값이라 "전체 116건"이 무엇의 116인지 알 수 없었다.
+    // `totalcount` sums places and addresses, so "전체 116건" (116 total) did not say 116 of
+    // what.
     const { inavi, map } = createFakeInavi();
     const payload = {
       data: {
@@ -219,13 +223,13 @@ describe('장소 ↔ 주소 전환 (F1)', () => {
     expect(renderSearch(inavi, map, payload, { view: 'place' }).summary).toBe(
       '장소 1건 · 전체 115건',
     );
-    // 주소는 1건이 전부다. 전체를 덧붙일 것이 없다.
+    // The one address is all there is. No total to add.
     expect(renderSearch(inavi, map, payload, { view: 'address' }).summary).toBe('주소 1건');
   });
 
   it('정보창은 도로명·지번을 꼬리표를 달아 따로 적는다', () => {
-    // 목록은 좁아서 한 줄로 잇지만, 정보창은 폭이 있으니 필드를 나눈다
-    // (사내 `imps-guide-app`의 정보창 구조를 따랐다).
+    // The list is narrow, so it joins them on one line; the info window has room, so it
+    // splits the fields.
     const { inavi, map, clusterHandlers, infoWindowContents } = createFakeInavi();
 
     renderSearch(inavi, map, {
@@ -265,7 +269,7 @@ describe('장소 ↔ 주소 전환 (F1)', () => {
   });
 
   it('주소 줄에 거리를 섞지 않는다', () => {
-    // 한 줄에 몰면 "…분당내곡로 117 · 87m"처럼 꼬리가 어중간하게 끊긴다 (실기 피드백).
+    // On one line the tail gets cut awkwardly, as in "…분당내곡로 117 · 87m".
     const { inavi, map } = createFakeInavi();
     const result = renderSearch(inavi, map, {
       data: {
@@ -378,7 +382,7 @@ describe('화면을 맞출 대상 (F8)', () => {
 });
 
 describe('펼친 패널을 비켜 맞추기', () => {
-  // 패널(왼쪽 8px + 286px)이 덮은 자리에 결과가 깔리지 않게 왼쪽 여백만 늘린다 (실기 피드백).
+  // Only the left padding grows, so results do not sit under the panel (left 8px + 286px)
   it('패널 오른쪽 끝 너머에서부터 결과를 맞춘다', () => {
     const padding = fitPadding(1300, 294);
     expect(padding).toEqual({
@@ -401,9 +405,9 @@ describe('펼친 패널을 비켜 맞추기', () => {
 
 describe('경계 폴리곤 색 (F4)', () => {
   it('클러스터 풍선은 base64 PNG로만 만든다', () => {
-    // 퍼센트 인코딩한 SVG data URI를 주면 SDK가 인라인 스타일의 background-image에 끼워
-    // 넣는 과정에서 그림이 뜨지 않고 **개수 숫자만 남는다** (실기에서 발견).
-    // SDK 기본 아이콘도 base64 PNG다.
+    // Given a percent-encoded SVG data URI, the SDK inserts it into an inline background-image
+    // and the image fails to show, **leaving only the count**.
+    // The SDK's default icons are base64 PNGs too.
     const canvas = document.createElement('canvas');
     const context = {
       beginPath: () => {},
@@ -427,7 +431,7 @@ describe('경계 폴리곤 색 (F4)', () => {
   it('풍선 그림을 못 만들면 SDK 기본으로 물러난다 — 마커까지 잃지 않는다', () => {
     const { inavi, map, markers, clustererOptions } = createFakeInavi();
 
-    // happy-dom에는 2D 컨텍스트가 없어 그림을 만들 수 없다. 그래도 마커는 남아야 한다.
+    // happy-dom has no 2D context, so no image can be made. The markers must still remain.
     renderSearch(
       inavi,
       map,
@@ -436,14 +440,15 @@ describe('경계 폴리곤 색 (F4)', () => {
     );
 
     expect(markers.length).toBeGreaterThan(0);
-    // 뭉치는 간격은 그대로 넘기고, 못 만든 **그림만** 뺀다.
+    // The clustering distance is passed as is; only the image that failed is left out.
     const options = clustererOptions[0] as { gridSize?: number; styles?: unknown };
     expect(options.gridSize).toBeGreaterThan(0);
     expect(options.styles).toBeUndefined();
   });
 
   it('검색 영역은 테마에 따라 진하기가 달라진다', async () => {
-    // 외곽선이 1px 고정이라 면 색이 전부다. 옅게 주면 야간 지도에서 거의 보이지 않는다.
+    // The outline is fixed at 1px, so the fill color is everything. Too faint and it is nearly
+    // invisible on the night map.
     const { setThemePreference } = await import('../../ui/src/map/theme');
     const area = {
       kind: 'circle' as const,
@@ -472,8 +477,8 @@ describe('경계 폴리곤 색 (F4)', () => {
     });
 
     const style = shapes[0]?.style;
-    // 녹색만 아니면 된다 — 공원·산림과 겹쳐 도시에서는 통째로 묻힌다(실측).
-    // 색 자체는 map-colors.ts 한 곳에서 정한다.
+    // Anything but green: green blends into parks and forests and vanishes in cities (measured).
+    // The color itself is set in one place, map-colors.ts.
     expect(style?.fillColor).toBe(BOUNDARY_STYLE.fillColor);
     expect(style?.fillOpacity).toBeGreaterThanOrEqual(0.3);
   });

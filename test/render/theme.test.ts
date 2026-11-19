@@ -9,7 +9,10 @@ vi.mock('@modelcontextprotocol/ext-apps', () => ({
   },
 }));
 
-/** theme.ts는 모듈 변수에 상태를 들고 있다. 매번 새로 불러 서로 영향을 주지 않게 한다. */
+/**
+ * theme.ts keeps state in a module variable. Import it fresh each time so tests do not affect
+ * each other.
+ */
 async function freshTheme() {
   vi.resetModules();
   applied.calls = [];
@@ -37,8 +40,8 @@ describe('setHostTheme', () => {
   });
 
   it('모른다고 알려 오면 알던 값을 지우지 않는다', async () => {
-    // 표시 모드를 바꿀 때 오는 컨텍스트에 theme이 빠져 있는 경우가 있다.
-    // 그대로 받으면 어둡게 보던 화면이 전체화면으로 넘어가며 밝게로 떨어진다.
+    // The context sent on a display mode change sometimes lacks theme.
+    // Taking it as is would drop a dark view to light when going fullscreen.
     const { setHostTheme } = await freshTheme();
 
     setHostTheme('dark');
@@ -57,7 +60,7 @@ describe('setThemePreference', () => {
 
     expect(applied.calls.at(-1)).toBe('light');
 
-    // 호스트가 다시 알려 와도 고른 값이 이긴다.
+    // The chosen value wins even if the host reports again.
     setHostTheme('dark');
     expect(applied.calls.at(-1)).toBe('light');
   });

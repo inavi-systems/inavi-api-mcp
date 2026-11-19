@@ -101,7 +101,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
     const result = renderMatrix(inavi, map, matrixPayload);
 
     expect(polylines).toHaveLength(0);
-    expect(markers).toHaveLength(5); // 출발 3 + 도착 2
+    expect(markers).toHaveLength(5); // 3 origins + 2 destinations
     expect(result.coordinates).toHaveLength(5);
   });
 
@@ -119,7 +119,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
 
     const result = renderMatrix(inavi, map, matrixPayload);
 
-    // 출발지는 머리글로 한 번만 적고 그 아래에 도착지를 늘어놓는다.
+    // Each origin is written once as a header, with its destinations listed below.
     expect(result.listHtml).toContain('출발1 →');
     expect(result.listHtml).toContain('도착1');
     expect(result.listHtml).toContain('18.5km · 34분');
@@ -139,7 +139,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
     });
 
     expect(markers).toHaveLength(2);
-    // 자기 자신으로 가는 칸(`0m · 0분`)은 알려 주는 것 없이 자리만 차지한다.
+    // A cell to itself (`0m · 0분`) tells nothing and only takes up space.
     expect(result.listHtml).not.toContain('0m');
     expect(result.summary).toBe('방문지 2곳 · 2개 구간');
   });
@@ -170,8 +170,9 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
 });
 
 /**
- * 지점이 **어떤 장소인지.** 두 응답 모두 좌표만 주므로, 모델이 도구 입력에 적어 보낸 것이
- * `_meta.places`로 온다. 없으면 예전처럼 자리 번호와 좌표를 보여 준다.
+ * **Which place** each point is. Both responses give only coordinates, so what the model wrote in
+ * the tool input arrives as `_meta.places`. Without it, slot numbers and coordinates are shown
+ * as before.
  */
 describe('최적 순서·거리 행렬의 장소 정보', () => {
   const OPTIMIZE = {
@@ -235,7 +236,7 @@ describe('최적 순서·거리 행렬의 장소 정보', () => {
     });
 
     expect(fake.markers.map((m) => m.title)).toEqual(['판교역', '서현역']);
-    // `출발1 → 도착1`이 아니라 묻고 싶었던 이름으로 적는다.
+    // Use the names the user asked about, not `출발1 → 도착1` (origin 1 → destination 1).
     expect(result.listHtml).toContain('판교역 →');
     expect(result.listHtml).toContain('서현역');
   });
@@ -253,11 +254,11 @@ describe('최적 순서·거리 행렬의 장소 정보', () => {
 });
 
 /**
- * **순번마다 다른 색.** 지점이 여럿인데 역할이 모두 같으면 핀이 전부 한 색이고 번호만 달라
- * 지도에서 어느 것이 몇 번인지 짚기 어려웠다(실기 피드백).
+ * **A different color per index.** With many points all in the same role, every pin was one
+ * color with only the number differing, so it was hard to tell which was which on the map.
  */
 describe('번호로 가리키는 핀은 순번마다 색이 다르다', () => {
-  /** 핀 안 글자는 핀과 같은 색이다 (render/pin.ts). 거기서 색을 읽는다. */
+  /** The text inside a pin has the pin's color (render/pin.ts). Read the color from there. */
   function pinColors(fake: ReturnType<typeof createFakeInavi>): string[] {
     return fake.markers.map((marker) => {
       const icon = marker.icon;
@@ -283,7 +284,7 @@ describe('번호로 가리키는 핀은 순번마다 색이 다르다', () => {
       },
     });
 
-    // 핀 셋이 모두 다른 색이어야 한다. 같은 색이 둘이면 번호를 세어야 구별된다.
+    // All three pins must differ in color. Two of one color can only be told apart by number.
     expect(new Set(pinColors(fake)).size).toBe(3);
   });
 
@@ -300,7 +301,7 @@ describe('번호로 가리키는 핀은 순번마다 색이 다르다', () => {
     });
 
     expect(new Set(pinColors(fake)).size).toBe(2);
-    // 목록 배지에 **그 핀의 그림**이 그대로 깔려 목록과 지도가 이어진다.
+    // The list badge shows **that pin's image** as is, tying the list to the map.
     expect(result.listHtml).toContain(`color:${seriesColor(0)}`);
     expect(result.listHtml).toContain(`color:${seriesColor(1)}`);
   });
@@ -322,13 +323,13 @@ describe('거리 행렬 목록은 출발지로 묶는다', () => {
     const list = document.createElement('ul');
     list.innerHTML = result.listHtml;
 
-    // 출발지 둘 → 머리글 둘. 자기 자신 칸을 뺐으니 딸린 줄도 둘이다.
+    // Two origins → two headers. With self cells removed, each has two rows under it.
     expect(list.querySelectorAll('.stat-item.is-heading')).toHaveLength(2);
     expect(list.querySelectorAll('.stat-item.is-child')).toHaveLength(2);
-    // 머리글에는 값이 없다. 어디서 출발하는지만 적는다.
+    // Headers have no value. They only say where the trip starts.
     expect(list.querySelector('.stat-item.is-heading .stat-value')).toBeNull();
     expect(list.querySelector('.stat-item.is-heading .stat-label')?.textContent).toBe('지점1 →');
-    // 번호 배지는 지도 핀과 같은 색이어야 목록과 지도가 이어진다.
+    // Number badges must match the map pin colors to tie the list to the map.
     expect(list.querySelectorAll('.stat-badge')).toHaveLength(4);
     expect(list.querySelector('.stat-badge > b')?.textContent).toBe('1');
     expect(list.querySelector('.stat-badge')?.getAttribute('style')).toContain(

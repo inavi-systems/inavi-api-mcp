@@ -29,7 +29,7 @@ describe('toSearchArea (도구 인자 → 지도에 그릴 영역)', () => {
     const area = toSearchArea({ area: 'bbox', x1: 127.0, y1: 37.5, x2: 127.2, y2: 37.3 });
 
     expect(area?.kind).toBe('polygon');
-    // 첫 점과 끝 점이 같아야 도형이 닫힌다.
+    // The first and last points must match for the shape to close.
     const path = area?.kind === 'polygon' ? area.path : [];
     expect(path[0]).toEqual([127.0, 37.5]);
     expect(path[path.length - 1]).toEqual([127.0, 37.5]);
@@ -37,7 +37,7 @@ describe('toSearchArea (도구 인자 → 지도에 그릴 영역)', () => {
   });
 
   it('API 이름(spopt)은 읽지 않는다 — 호스트가 주는 것은 도구 인자(area)다', () => {
-    // `spopt`만 보고 있어서 검색 영역이 한 번도 그려지지 않았던 자리다. 도구 입력에는 없다.
+    // Looking only at `spopt` meant the search area was never drawn here. Tool input lacks it.
     expect(toSearchArea({ spopt: '2', x1: 127.1, y1: 37.4, radius: 500 } as never)).toBeUndefined();
   });
 
@@ -58,7 +58,7 @@ describe('drawSearchArea', () => {
 
     expect(shapes.map((shape) => shape.kind)).toEqual(['circle', 'polygon']);
     expect(shapes[0]?.radius).toBe(0.5);
-    // 요청으로 온 영역이든 사용자가 그린 영역이든 같은 "검색 범위"다. 색을 가르지 않는다.
+    // Requested or user-drawn, it is the same "search area". The color does not differ.
     expect(shapes[0]?.style.fillColor).toBe(shapes[1]?.style.fillColor);
   });
 });
@@ -79,7 +79,7 @@ describe('findNearestSegment (경로 클릭 판정)', () => {
   it('경로에서 먼 곳을 누르면 아무것도 잡히지 않는다', () => {
     const first = paths[0]?.coords?.[0];
 
-    // 위도로 0.05도면 5km가 넘는다. 허용 범위(80m) 밖이다.
+    // 0.05 degrees of latitude is over 5 km, outside the tolerance (80 m).
     const hit = findNearestSegment(paths, { lng: first?.x ?? 0, lat: (first?.y ?? 0) + 0.05 });
 
     expect(hit).toBeUndefined();
@@ -126,7 +126,7 @@ describe('경로 구간 정보창', () => {
     mapHandlers.get('click')?.({ lngLat: { lng: first?.x ?? 0, lat: first?.y ?? 0 } });
 
     expect(infoWindowContents[0]).toContain('경로 구간');
-    expect(infoWindowContents[0]).toContain('정보 없음'); // 첫 구간은 #989898
+    expect(infoWindowContents[0]).toContain('정보 없음'); // first segment is #989898
     expect(infoWindowPositions).toHaveLength(1);
   });
 
@@ -141,7 +141,7 @@ describe('경로 구간 정보창', () => {
 });
 
 describe('검색 결과 인터랙션', () => {
-  // 브라우저에서 iNavi를 직접 부르던 주변 조회를 걷어냈다 (queries.ts).
+  // The nearby lookup that called iNavi directly from the browser was removed (queries.ts).
   it('개별 마커 클릭은 지도를 바꾸지 않는다', () => {
     const { inavi, map, clusterHandlers } = createFakeInavi();
 
@@ -164,7 +164,7 @@ describe('검색 결과 인터랙션', () => {
   });
 
   it('`상세`를 눌러야 분류·전화·거리가 펴진다', () => {
-    // 한 줄이 다섯 행이라 한 화면에 두 줄 반밖에 들어가지 않았다 (실기 피드백).
+    // Each item took five lines, so only two and a half fit on a screen.
     const { inavi, map } = createFakeInavi();
     const result = renderSearch(inavi, map, searchPayload);
 
@@ -205,14 +205,16 @@ describe('지도 조작 UI', () => {
     document.body.innerHTML = '<div id="map-host"></div><div id="filter-host"></div>';
   });
 
-  /** ①③ 지도 위 레일. 지도 컨테이너를 받는다 (SDK 컨트롤 컨테이너를 그 안에서 찾는다). */
+  /**
+   * ①③ Rail on the map. Takes the map container (the SDK control container is found inside).
+   */
   const mountRail = (extra: Partial<MapRailOptions> = {}) =>
     mountMapRail(document.getElementById('map-host') as HTMLElement, {
       onStyleChange: () => undefined,
       ...extra,
     });
 
-  /** ② 결과 좁히기. 사이드바 안에 따로 붙는다. */
+  /** ② Result filter. Attached separately inside the sidebar. */
   const mountFilters = (extra: ResultFilterOptions = {}) =>
     mountResultFilters(document.getElementById('filter-host') as HTMLElement, extra);
 
@@ -223,12 +225,12 @@ describe('지도 조작 UI', () => {
 
     expect(document.querySelector('[data-rail="style"]')).not.toBeNull();
     expect(document.querySelector('[data-rail="theme"]')).not.toBeNull();
-    // 지도 옵션은 넣을 것이 있을 때만 생긴다.
+    // Map options appear only when there is something to put in them.
     expect(document.querySelector('[data-rail="panel"]')).toBeNull();
   });
 
   it('지도에서 하는 일은 접혀 있다가 눌러야 펼쳐진다', () => {
-    // 첫 화면에 아이콘을 늘어놓지 않는 것이 이 레일의 핵심이다.
+    // The point of this rail is not to scatter icons on the first screen.
     mountRail({ onRoutePick: () => undefined });
 
     expect(document.querySelectorAll('.rail-item')).toHaveLength(0);
@@ -240,9 +242,10 @@ describe('지도 조작 UI', () => {
   });
 
   it('아이콘을 눌러도 목록이 열린다', () => {
-    // 버튼 안의 SVG를 누르면 event.target이 SVGElement다. 바깥 클릭 판정을 HTMLElement로
-    // 좁혀 두었더니 레일 바깥으로 오판해, 버튼이 연 목록을 같은 클릭이 곧바로 닫았다.
-    // 여백을 누르면 열리고 아이콘을 누르면 안 열려 "최초 1회만 열린다"처럼 보였다.
+    // Clicking the SVG inside a button makes event.target an SVGElement. The outside-click check
+    // was narrowed to HTMLElement, so it was misread as outside the rail and the same click
+    // closed the list the button had just opened. Clicking padding opened it but clicking the
+    // icon did not, so it looked like "it opens only the first time".
     mountRail({ onRoutePick: () => undefined });
 
     const svg = document.querySelector('[data-rail="panel"] svg');
@@ -270,7 +273,7 @@ describe('지도 조작 UI', () => {
       },
     });
 
-    // 건수는 요약 줄이 말해 준다. 탭에는 종류만 적는다 (실기 피드백).
+    // The summary line gives the count. Tabs show only the kind.
     const labels = [...document.querySelectorAll('.view-switch-button')].map((b) => b.textContent);
     expect(labels).toEqual(['장소', '주소']);
     expect(document.querySelector('.view-switch-button.is-active')?.textContent).toBe('장소');
@@ -283,7 +286,7 @@ describe('지도 조작 UI', () => {
       },
     });
     expect(document.querySelector('.view-switch')).toBeNull();
-    // 만든 것이 없으면 여닫는 손잡이까지 감출 수 있도록 알려 준다.
+    // Reports when nothing was built, so the open/close toggle can be hidden too.
     expect(made).toBe(false);
   });
 
@@ -305,7 +308,7 @@ describe('지도 조작 UI', () => {
     mountRail({ onRoutePick: () => undefined, activeMode: 'route' });
     click('[data-rail="panel"]');
 
-    // 표식은 지도 클릭을 가져가는 모드에만 붙는다. 지금은 경로 만들기 하나다.
+    // The indicator only goes on modes that take over map clicks. For now that is route building.
     const modes = [...document.querySelectorAll<HTMLElement>('[data-mode]')].map(
       (item) => item.dataset.mode,
     );
@@ -316,8 +319,8 @@ describe('지도 조작 UI', () => {
   });
 
   it('모드를 끄면 눌린 표시도 사라진다', () => {
-    // 레일은 결과를 다시 그릴 때만 새로 만든다. 모드는 그 사이에도 바뀌므로
-    // 이 통로가 없으면 앞 버튼이 눌린 채로 남는다 (실기에서 발견).
+    // The rail is rebuilt only when results are redrawn. The mode can change in between, so
+    // without this path the previous button stays pressed.
     mountRail({ onRoutePick: () => undefined, activeMode: 'route' });
     click('[data-rail="panel"]');
 
@@ -327,7 +330,7 @@ describe('지도 조작 UI', () => {
   });
 
   it('모드가 켜져 있으면 목록을 접어도 레일 버튼이 그것을 보인다', () => {
-    // 접힌 상태에서 모드가 도는 줄 모르면 지도 클릭이 왜 다르게 먹는지 알 수 없다.
+    // If you cannot tell a mode is on while collapsed, you cannot tell why map clicks act odd.
     mountRail({ onRoutePick: () => undefined, activeMode: 'route' });
 
     expect(document.querySelector('[data-rail="panel"]')?.classList.contains('is-active')).toBe(
@@ -340,8 +343,8 @@ describe('지도 조작 UI', () => {
   });
 
   it('영역 재검색은 레일에 없다 — 지도 아래 알약 버튼이 맡는다', () => {
-    // 접힌 목록 안에서는 두 번 눌러야 닿았고, 지도를 옮긴 사람이 그 다음에 할 일이 거기
-    // 있는 줄 몰랐다 (261016 리뷰 후속 · research-button.ts).
+    // Inside the collapsed list it took two clicks to reach, and people who moved the map did
+    // not know their next step was there (research-button.ts).
     mountRail({ onRoutePick: () => undefined });
     click('[data-rail="panel"]');
 
@@ -362,8 +365,8 @@ describe('지도 조작 UI', () => {
   });
 
   it('지도 유형을 고르면 setStyle을 바로 부르지 않고 다시 그리게 한다', () => {
-    // 이미 그려 둔 지도에 setStyle을 걸면 마커가 사라진다. 지도를 새로 만들어
-    // 스타일을 먼저 입히고 그 위에 다시 그려야 한다.
+    // Calling setStyle on an already drawn map makes markers vanish. The map must be recreated,
+    // styled first, then redrawn.
     const { styleUrls } = createFakeInavi();
     const onStyleChange = vi.fn();
     mountRail({ onStyleChange });
@@ -378,7 +381,7 @@ describe('지도 조작 UI', () => {
   it('다시 그릴 때 고른 유형을 그리기 전에 입힌다', () => {
     const fresh = createFakeInavi();
 
-    // 앞 테스트에서 satellite를 골라 둔 상태가 모듈 변수에 남아 있다.
+    // The satellite choice from the previous test is still in a module variable.
     applyStoredMapStyle(fresh.map);
 
     expect(fresh.styleUrls).toEqual([MAP_STYLES[1]?.url]);
