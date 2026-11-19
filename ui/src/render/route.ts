@@ -30,7 +30,7 @@ export function trafficTone(color: string): string {
 }
 
 export interface RouteRenderOptions {
-  /** Waypoints from the request. The response cannot tell (the `point_type` item in CLAUDE.md). */
+  /** Waypoints from the request. The response cannot tell (`point_type` loses `V`). */
   vias?: LngLatLike[];
   /**
    * **Which place** each point is. The route API returns only coordinates, so the response lacks

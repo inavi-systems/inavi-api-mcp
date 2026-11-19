@@ -17,7 +17,7 @@ import { z } from 'zod';
  *
  * ⚠️ **Call it anew for each slot.** If the same zod instance is used in two slots, the
  * conversion expands only one and points to the rest with `$ref`; for clients that do not
- * resolve internal pointers, the schema at that slot disappears entirely (CLAUDE.md).
+ * resolve internal pointers, the schema at that slot disappears entirely.
  */
 export function waypointPlaceInput(role: string) {
   return z

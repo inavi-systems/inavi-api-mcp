@@ -4,7 +4,7 @@ import type { SearchArea } from '../host/tool-context';
 /**
  * If a search area was requested, fit to that area rather than to the results.
  *
- * Radius/area apply only to `poi` (CLAUDE.md), so asking for 500m can still bring addresses
+ * Radius/area apply only to `poi`, so asking for 500m can still bring addresses
  * hundreds of km away. Fitting to results would zoom out to the whole country for that one point.
  * Results outside the area are not removed.
  */

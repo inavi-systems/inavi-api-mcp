@@ -18,7 +18,7 @@ import {
  * point's address (`reverseGeocodeAt`). They bypass the model, so they stay out of the
  * conversation, and the app key stays on the server.
  *
- * **The path that called iNavi REST directly from the browser was removed** (CLAUDE.md).
+ * **The path that called iNavi REST directly from the browser was removed**.
  * Do not reopen it.
  */
 

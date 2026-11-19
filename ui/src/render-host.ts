@@ -282,7 +282,7 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     /*
      * **The search area is not used in address view.**
      *
-     * Spatial conditions (radius/rectangle) apply only to `poi`, not `adm` (CLAUDE.md). Asking for
+     * Spatial conditions (radius/rectangle) apply only to `poi`, not `adm`. Asking for
      * 500m around Pangyo still returns Gimhae addresses; drawing that area and fitting to it leaves
      * **the addresses being viewed off screen.** In address view, drop the area and fit to results.
      */
@@ -629,8 +629,7 @@ function markPicked(item: HTMLElement, slot: 'start' | 'end'): void {
 }
 
 /**
- * Passes the slot color as a CSS variable. **Colors are written only in map-colors.ts**
- * (CLAUDE.md).
+ * Passes the slot color as a CSS variable. **Colors are written only in map-colors.ts**.
  */
 function paintPick(element: HTMLElement, slot: 'start' | 'end'): void {
   const color = slot === 'start' ? PIN_COLORS.start : PIN_COLORS.end;

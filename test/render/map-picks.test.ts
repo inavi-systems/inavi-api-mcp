@@ -13,7 +13,7 @@ import reverseFixture from '../fixtures/reverse-geocode.response.json';
 
 describe('routePositionOf', () => {
   it('차량 진입로 좌표를 표출용보다 먼저 쓴다', () => {
-    // CLAUDE.md rule: display coordinates are the building center, not a point on the road.
+    // Display coordinates are the building center, not a point on the road.
     const poi: SearchPoi = { dpx: '127.1', dpy: '37.4', rpx: '127.2', rpy: '37.5' };
 
     expect(routePositionOf(poi)).toEqual([127.2, 37.5]);

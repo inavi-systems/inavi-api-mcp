@@ -19,7 +19,7 @@ export interface MapPick {
   /**
    * Where to place the pin. Defaults to `position`.
    *
-   * They differ because a POI has separate coordinates per purpose (CLAUDE.md). Picking from the
+   * They differ because a POI has separate coordinates per purpose. Picking from the
    * list must put the S/E pin **at the same spot as that row's numbered pin**, but the entrance
    * coordinates for routing lie on a road ~100m from the building; using them puts S somewhere odd.
    */
@@ -41,7 +41,7 @@ export function samePickPosition(a: LngLatLike, b: LngLatLike): boolean {
 /**
  * Picks the coordinates to use for routing from a POI.
  *
- * `CLAUDE.md` rule: display coordinates (`dpx`/`dpy`) are the building center, not a point on a
+ * Display coordinates (`dpx`/`dpy`) are the building center, not a point on a
  * road. Passing them to route search causes needless detours and U-turns. Vehicle entrance
  * coordinates come first, then `routepoints[0]` if `rpx`/`rpy` are absent, and display coordinates
  * only as a last resort.
