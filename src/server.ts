@@ -2,8 +2,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { config } from '@/config/env.config';
 import { appKeyContext } from '@/context/app-key.context';
 import { createMcpServer, packageJson } from '@/create-server';
+import { withToolSchemaDialectStripped } from '@/transport/strip-dialect.transport';
 import { logger } from '@/utils/logger';
-import { stripToolSchemaDialect } from '@/utils/schema-dialect';
 
 async function startServer(): Promise<void> {
   // One process serves one user, so every call uses the key from the environment.
@@ -12,15 +12,9 @@ async function startServer(): Promise<void> {
   const server = createMcpServer();
   logger.init(server);
 
-  const transport = new StdioServerTransport(process.stdin, process.stdout);
-
-  // 도구 스키마가 서버를 떠나기 전에 draft-07 `$schema` 태그를 제거한다.
-  // (이유는 stripToolSchemaDialect의 주석 참고)
-  const originalSend = transport.send.bind(transport);
-  transport.send = (message): Promise<void> => {
-    stripToolSchemaDialect(message);
-    return originalSend(message);
-  };
+  const transport = withToolSchemaDialectStripped(
+    new StdioServerTransport(process.stdin, process.stdout),
+  );
   await server.connect(transport);
 
   logger.log('info', {
