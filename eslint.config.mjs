@@ -44,7 +44,7 @@ export default tseslint.config(
     },
   },
   {
-    // 뷰 코드는 브라우저 전역(window/document)을 사용한다.
+    // View code uses browser globals (window/document).
     files: ['ui/**/*.ts'],
     rules: { 'no-console': 'off' },
   },

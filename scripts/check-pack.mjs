@@ -1,6 +1,6 @@
-// npm 묶음에 들어갈 파일이 정해 둔 목록과 같은지 본다.
-// 소스맵(dist/server.js.map)이 섞이면 원본 주석이 그대로 실리고, public/ui/map.html이
-// 빠지면 지도가 뜨지 않는다. 둘 다 빌드는 통과하므로 배포 전에 여기서 막는다.
+// Check that the files in the npm tarball match the expected list.
+// A stray source map (dist/server.js.map) would ship original comments, and without
+// public/ui/map.html the map does not render. Both pass the build, so catch them here.
 import { execFileSync } from 'node:child_process';
 
 const EXPECTED = [
