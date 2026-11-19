@@ -4,15 +4,15 @@ import { shouldShowMap } from '../../ui/src/shared/payload';
 import { collapseView, renderInto } from '../../ui/src/render-host';
 
 describe('shouldShowMap', () => {
-  it('서버가 실어 준 값이 false면 접는다', () => {
+  it('collapses when the server-provided value is false', () => {
     expect(shouldShowMap({ showMap: false })).toBe(false);
   });
 
-  it('true면 그린다', () => {
+  it('draws when true', () => {
     expect(shouldShowMap({ showMap: true })).toBe(true);
   });
 
-  it('호스트가 _meta를 걸러내면 기존 동작(표시)을 유지한다', () => {
+  it('keeps the default behavior (shown) when the host filters out _meta', () => {
     expect(shouldShowMap(undefined)).toBe(true);
     expect(shouldShowMap({})).toBe(true);
   });
@@ -30,7 +30,7 @@ describe('collapseView', () => {
       </div>`;
   });
 
-  it('지도를 감추고 안내 한 줄만 남긴다', () => {
+  it('hides the map and leaves just one notice line', () => {
     collapseView();
 
     // CSS does the shrinking; this only checks the signal (class).
@@ -39,7 +39,7 @@ describe('collapseView', () => {
     expect(document.getElementById('collapsed-note')?.hidden).toBe(false);
   });
 
-  it('표시가 켜진 결과가 오면 접힘이 풀린다', async () => {
+  it('expands again when a result with display enabled arrives', async () => {
     collapseView();
 
     // Without a payload it ends at "결과 없음" (no results) without calling the SDK. Only the

@@ -26,7 +26,7 @@ describe('INaviHttpClient', () => {
   });
 
   describe('get', () => {
-    it('경로와 쿼리를 조합해 호출한다', async () => {
+    it('calls with the path and query combined', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ header: SUCCESS_HEADER }));
 
       await client.get('/searches', { query: '판교역', reqcount: 20 });
@@ -39,7 +39,7 @@ describe('INaviHttpClient', () => {
     });
 
     // The Maps API server counts this project's calls separately from its access logs.
-    it('호출 출처 client=api-mcp를 붙인다', async () => {
+    it('adds the caller source client=api-mcp', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ header: SUCCESS_HEADER }));
 
       await client.get('/addresses', { posX: 127.1, posY: 37.4 });
@@ -48,7 +48,7 @@ describe('INaviHttpClient', () => {
       expect(new URL(url).searchParams.get('client')).toBe('api-mcp');
     });
 
-    it('undefined 파라미터는 쿼리에서 제외한다', async () => {
+    it('excludes undefined parameters from the query', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ header: SUCCESS_HEADER }));
 
       await client.get('/searches', { query: 'a', radius: undefined, spopt: '0' });
@@ -57,7 +57,7 @@ describe('INaviHttpClient', () => {
       expect(url).toBe(`${BASE_URL}/searches?query=a&spopt=0&client=api-mcp`);
     });
 
-    it('성공 응답 본문을 그대로 돌려준다', async () => {
+    it('returns the success response body unchanged', async () => {
       const body = { header: SUCCESS_HEADER, search: { poi: [{ poiid: 1, name1: '판교역' }] } };
       fetchMock.mockResolvedValue(jsonResponse(body));
 
@@ -66,7 +66,7 @@ describe('INaviHttpClient', () => {
   });
 
   describe('post', () => {
-    it('본문을 JSON으로 보내고 undefined 필드를 제거한다', async () => {
+    it('sends the body as JSON and removes undefined fields', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ header: SUCCESS_HEADER }));
 
       await client.post('/route-normal', {
@@ -83,9 +83,9 @@ describe('INaviHttpClient', () => {
     });
   });
 
-  describe('오류 처리', () => {
+  describe('error handling', () => {
     // iNavi returns HTTP 200 even for auth failures, so checking the body is the only defense.
-    it('header.isSuccessful이 false면 INaviApiError를 던진다', async () => {
+    it('throws INaviApiError when header.isSuccessful is false', async () => {
       fetchMock.mockResolvedValue(
         jsonResponse({
           header: { isSuccessful: false, resultCode: 300, resultMessage: 'Authentication Failed' },
@@ -99,21 +99,21 @@ describe('INaviHttpClient', () => {
       expect((error as Error).message).toContain('300 - Authentication Failed');
     });
 
-    it('HTTP 오류 상태면 예외를 던진다', async () => {
+    it('throws on an HTTP error status', async () => {
       fetchMock.mockResolvedValue(jsonResponse({}, { ok: false, status: 500 }));
 
       await expect(client.get('/searches', { query: 'x' })).rejects.toThrow(
-        'INAVI Maps API HTTP 오류: 500',
+        'INAVI Maps API HTTP error: 500',
       );
     });
 
-    it('header가 없으면 예외를 던진다', async () => {
+    it('throws when header is missing', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ search: {} }));
 
-      await expect(client.get('/searches', { query: 'x' })).rejects.toThrow('header가 없습니다');
+      await expect(client.get('/searches', { query: 'x' })).rejects.toThrow('has no header');
     });
 
-    it('오류 메시지에 앱키가 노출되지 않는다', async () => {
+    it('does not expose the app key in error messages', async () => {
       fetchMock.mockResolvedValue(jsonResponse({}, { ok: false, status: 500 }));
 
       const error = await client.get('/searches', { query: 'x' }).catch((e: unknown) => e);
@@ -125,7 +125,7 @@ describe('INaviHttpClient', () => {
 });
 
 describe('maskAppkey', () => {
-  it('URL의 앱키 구간만 가린다', () => {
+  it('masks only the app key segment of the URL', () => {
     expect(maskAppkey('https://imaps.inavi.com/maps/v3.0/appkeys/secret123/searches?query=a')).toBe(
       'https://imaps.inavi.com/maps/v3.0/appkeys/***/searches?query=a',
     );

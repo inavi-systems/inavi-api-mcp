@@ -24,7 +24,7 @@ class Logger {
     }
 
     void this.server.server.sendLoggingMessage({ level, data: payload }).catch((error: unknown) => {
-      process.stderr.write(`[logger] 알림 전송 실패: ${String(error)}\n`);
+      process.stderr.write(`[logger] Failed to send log notification: ${String(error)}\n`);
     });
   }
 }

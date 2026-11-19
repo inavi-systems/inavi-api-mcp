@@ -7,8 +7,8 @@ import { createFakeInavi } from './fake-inavi';
 
 const payload = enveloped(routeFixture, 'unwrap');
 
-describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
-  it('모든 구간 좌표를 모아 외곽선 폴리라인을 먼저 깐다', () => {
+describe('renderRoute (based on a real iNavi route response)', () => {
+  it('lays an outline polyline of all segment coordinates first', () => {
     const { inavi, map, polylines } = createFakeInavi();
 
     const result = renderRoute(inavi, map, payload);
@@ -26,7 +26,7 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
     expect(outline?.path).toHaveLength(totalCoords);
   });
 
-  it('교통 색상을 차분한 톤으로 옮겨 그린다', () => {
+  it('redraws traffic colors in muted tones', () => {
     // The API's colors are near-fluorescent primaries and looked cartoonish on the map. The
     // meaning (free-flowing, slow, congested) stays; the tone is muted **only when drawing**.
     // Response values are untouched.
@@ -43,7 +43,7 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
     expect(segments.map((s) => s.style.lineColor)).not.toEqual(fixtureColors);
   });
 
-  it('교통 색은 테마를 따른다', async () => {
+  it('traffic colors follow the theme', async () => {
     // Muted tones look dull on the light map; bright tones glare on the night map.
     const { setThemePreference } = await import('../../ui/src/map/theme');
 
@@ -56,12 +56,12 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
     expect(trafficTone('#00ff60')).toBe(light);
   });
 
-  it('모르는 교통 색상은 원본 그대로 쓴다', () => {
+  it('uses unknown traffic colors as-is', () => {
     // The original beats a made-up value.
     expect(trafficTone('#123456')).toBe('#123456');
   });
 
-  it('인접한 같은 색 구간은 하나의 폴리라인으로 합친다', () => {
+  it('merges adjacent segments of the same color into one polyline', () => {
     const { inavi, map, polylines } = createFakeInavi();
 
     renderRoute(inavi, map, {
@@ -95,7 +95,7 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
     ]);
   });
 
-  it('출발지와 도착지에 마커를 찍는다', () => {
+  it('pins markers at origin and destination', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const result = renderRoute(inavi, map, payload);
@@ -107,7 +107,7 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
     expect(markers[1]?.position).toEqual(result.coordinates[result.coordinates.length - 1]);
   });
 
-  it('경유지(point_type=V)마다 순번 마커를 추가한다', () => {
+  it('adds a sequence marker for each waypoint (point_type=V)', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     renderRoute(inavi, map, {
@@ -124,7 +124,7 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
     expect(markers[1]?.position).toEqual([2, 2]);
   });
 
-  it('요약에 거리·시간을 담고 통행료를 목록에 넣는다', () => {
+  it('puts distance and time in the summary and the toll in the list', () => {
     const { inavi, map } = createFakeInavi();
     const data = payload.data;
 
@@ -135,7 +135,7 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
     expect(result.listHtml).toContain('총 거리');
   });
 
-  it('좌표가 없으면 아무것도 그리지 않는다', () => {
+  it('draws nothing when coordinates are missing', () => {
     const { inavi, map, polylines, markers } = createFakeInavi();
 
     const result = renderRoute(inavi, map, { data: { paths: [] } });
@@ -154,7 +154,7 @@ describe('renderRoute (실제 iNavi 경로 응답 기준)', () => {
  * the tool input and they arrive in
  * `_meta.places`.
  */
-describe('경로 자리의 장소 정보', () => {
+describe('place info for route slots', () => {
   const WAYPOINTS = {
     data: {
       paths: [
@@ -174,7 +174,7 @@ describe('경로 자리의 장소 정보', () => {
     return fake.infoWindowContents[fake.infoWindowContents.length - 1] ?? '';
   }
 
-  it('장소를 받으면 검색 결과와 같은 카드가 되고 좌표는 적지 않는다', () => {
+  it('with places, becomes the same card as search results and omits coordinates', () => {
     fake = createFakeInavi();
 
     renderRoute(fake.inavi, fake.map, WAYPOINTS, {
@@ -209,7 +209,7 @@ describe('경로 자리의 장소 정보', () => {
     expect(cardOf(2)).toContain('iw-chip">도착<');
   });
 
-  it('장소를 안 받으면 자리 이름과 좌표를 적는다 — 지어내지 않는다', () => {
+  it('without places, writes the slot name and coordinates — nothing is invented', () => {
     fake = createFakeInavi();
 
     renderRoute(fake.inavi, fake.map, WAYPOINTS);
@@ -223,7 +223,7 @@ describe('경로 자리의 장소 정보', () => {
     expect(start).not.toContain('iw-chip');
   });
 
-  it('경유지가 둘 이상일 때만 번호를 붙인다', () => {
+  it('numbers waypoints only when there are two or more', () => {
     fake = createFakeInavi();
 
     renderRoute(
@@ -246,7 +246,7 @@ describe('경로 자리의 장소 정보', () => {
     expect(cardOf(2)).toContain('iw-chip">경유지 2<');
   });
 
-  it('요약 맨 위에 출발·도착 이름을 적는다', () => {
+  it('puts origin and destination names at the top of the summary', () => {
     fake = createFakeInavi();
 
     const result = renderRoute(fake.inavi, fake.map, WAYPOINTS, {

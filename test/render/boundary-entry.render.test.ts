@@ -10,8 +10,8 @@ import { createFakeInavi } from './fake-inavi';
 const boundaryPayload = enveloped(boundaryFixture, 'rename');
 const entryPayload = enveloped(entryFixture, 'asIs');
 
-describe('renderBoundary (실제 공간 검색 응답 기준)', () => {
-  it('폴리곤마다 따로 그린다 — 섬이 있으면 하나로 이을 수 없다', () => {
+describe('renderBoundary (based on a real spatial search response)', () => {
+  it('draws each polygon separately — islands cannot be joined into one', () => {
     const { inavi, map, shapes } = createFakeInavi();
 
     renderBoundary(inavi, map, {
@@ -32,7 +32,7 @@ describe('renderBoundary (실제 공간 검색 응답 기준)', () => {
     expect(shapes.every((shape) => shape.kind === 'polygon')).toBe(true);
   });
 
-  it('되꽂힌 좌표 392개를 그대로 폴리곤 경로로 넘긴다', () => {
+  it('passes the 392 restored coordinates unchanged as the polygon path', () => {
     const { inavi, map, shapes } = createFakeInavi();
     const ring = boundaryPayload.data?.polygondata?.[0]?.polygonlist?.[0]?.polygon ?? [];
 
@@ -44,7 +44,7 @@ describe('renderBoundary (실제 공간 검색 응답 기준)', () => {
     expect(result.coordinates).toHaveLength(ring.length);
   });
 
-  it('행정구역 코드와 폴리곤·좌표 개수를 목록에 적는다', () => {
+  it('lists the administrative district code and the polygon and coordinate counts', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderBoundary(inavi, map, boundaryPayload);
@@ -54,7 +54,7 @@ describe('renderBoundary (실제 공간 검색 응답 기준)', () => {
     expect(result.listHtml).toContain('좌표 392개');
   });
 
-  it('고를 좌표는 꼭짓점 평균이 아니라 외곽 사각형의 가운데다', () => {
+  it('picks the center of the bounding box, not the vertex average, as the coordinate', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderBoundary(inavi, map, {
@@ -79,7 +79,7 @@ describe('renderBoundary (실제 공간 검색 응답 기준)', () => {
     expect(result.listHtml).toContain('data-pick-lng="127.5"');
   });
 
-  it('좌표가 비어 오면 그리지 않고 알린다 — 파라미터 이름은 화면에 내지 않는다', () => {
+  it('reports empty coordinates instead of drawing — without showing parameter names on screen', () => {
     const { inavi, map, shapes } = createFakeInavi();
 
     const result = renderBoundary(inavi, map, {
@@ -93,8 +93,8 @@ describe('renderBoundary (실제 공간 검색 응답 기준)', () => {
   });
 });
 
-describe('renderEntryPoints (실제 최적 지점 검색 응답 기준)', () => {
-  it('좌표를 숫자 그대로 쓴다 — 문자열인 것은 검색·지오코딩뿐이다', () => {
+describe('renderEntryPoints (based on a real optimal-point search response)', () => {
+  it('uses numeric coordinates as-is — only search and geocoding return strings', () => {
     const { inavi, map, markers } = createFakeInavi();
     const entries = entryPayload.data?.entrypoints ?? [];
 
@@ -106,7 +106,7 @@ describe('renderEntryPoints (실제 최적 지점 검색 응답 기준)', () => 
     expect(markers.every((marker) => marker.attachedToMap)).toBe(true);
   });
 
-  it('진입 각도를 화살표 회전으로 옮긴다 (정북 0도 기준 시계 방향)', () => {
+  it('maps the entry angle to arrow rotation (clockwise, true north at 0 degrees)', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     renderEntryPoints(inavi, map, entryPayload);
@@ -124,7 +124,7 @@ describe('renderEntryPoints (실제 최적 지점 검색 응답 기준)', () => 
     expect(arrow?.src).toContain('stroke%3D%22%23FFFFFF%22');
   });
 
-  it('각도가 없으면 화살표를 만들지 않는다 — 0도(정북)와 구분이 안 된다', () => {
+  it('creates no arrow when the angle is missing — it cannot be told apart from 0 degrees (north)', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     renderEntryPoints(inavi, map, { data: { entrypoints: [{ x: 127.1, y: 37.4, type: 1 }] } });
@@ -133,7 +133,7 @@ describe('renderEntryPoints (실제 최적 지점 검색 응답 기준)', () => 
     expect(icon.querySelector('.entry-arrow')).toBeNull();
   });
 
-  it('type을 뜻이 있는 이름으로 적는다', () => {
+  it('writes type as a meaningful name', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderEntryPoints(inavi, map, entryPayload);
@@ -144,7 +144,7 @@ describe('renderEntryPoints (실제 최적 지점 검색 응답 기준)', () => 
     expect(result.summary).toBe('진출입 지점 2곳');
   });
 
-  it('좌표가 없는 항목은 건너뛴다', () => {
+  it('skips items without coordinates', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const result = renderEntryPoints(inavi, map, {

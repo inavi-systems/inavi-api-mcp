@@ -27,8 +27,8 @@ function lastArguments(): Record<string, unknown> {
   return call?.arguments ?? {};
 }
 
-describe('searchInBounds (이 영역 재검색)', () => {
-  it('화면 영역을 좌상단(x1·y1)·우하단(x2·y2)으로 넘긴다', async () => {
+describe('searchInBounds (re-search this area)', () => {
+  it('passes the screen area as top-left (x1, y1) and bottom-right (x2, y2)', async () => {
     // Order confirmed against the spec and the real API: x1/y1 is the Extent's top-left,
     // x2/y2 its bottom-right.
     await searchInBounds({ query: '카페' }, FAKE_BOUNDS);
@@ -42,7 +42,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
     });
   });
 
-  it('처음 검색의 조건을 물려받는다', async () => {
+  it('inherits the conditions of the original search', async () => {
     // Dropping category, language or sort would return different things for the same spot.
     await searchInBounds(
       { query: '카페', language: 'en', catecode: '110100', sort: 'distance', reqcount: 50 },
@@ -60,7 +60,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
     });
   });
 
-  it('결과 없음(100)은 고장이 아니라 답이다', async () => {
+  it('no results (100) is an answer, not a failure', async () => {
     // Just saying "오류" (error) makes the user think something broke.
     host.callServerTool.mockResolvedValueOnce({
       structuredContent: {
@@ -73,7 +73,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
     );
   });
 
-  it('그 밖의 실패도 사용자용 문구로 바꿔 알린다', async () => {
+  it('reports other failures with a user-facing message too', async () => {
     // Showing the raw code and message leaves the user nothing to do (error-text.ts).
     host.callServerTool.mockResolvedValueOnce({
       structuredContent: {
@@ -84,7 +84,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
     await expect(searchInBounds({ query: '카페' }, FAKE_BOUNDS)).rejects.toThrow(/서버 설정/);
   });
 
-  it('도구 실패(isError)의 모델용 힌트는 화면에 흘리지 않는다', async () => {
+  it('does not leak the model hint of a tool failure (isError) to the screen', async () => {
     // The server appends English action hints to failures. Those are for the model.
     host.callServerTool.mockResolvedValueOnce({
       isError: true,
@@ -92,7 +92,7 @@ describe('searchInBounds (이 영역 재검색)', () => {
         {
           type: 'text',
           text:
-            'INAVI Maps API 호출 실패: 100 - Result Not Found\n' +
+            'INAVI Maps API call failed: 100 - Result Not Found\n' +
             'Nothing matched. Broaden the search or try different wording, then call again.',
         },
       ],
@@ -109,8 +109,8 @@ describe('searchInBounds (이 영역 재검색)', () => {
  * template must hold "the arguments that produced the current result". Looking only at the
  * model's arguments erases what the template did each time.
  */
-describe('다시 부른 인자가 다음 기준이 된다', () => {
-  it('영역을 바꾸면 그 영역이 기준이 된다', async () => {
+describe('the re-called arguments become the next baseline', () => {
+  it('changing the area makes it the baseline', async () => {
     setLastToolArguments({ query: '카페', area: 'radius', x1: 127.1, y1: 37.4, radius: 1000 });
 
     await searchInBounds(getSearchArguments(), FAKE_BOUNDS);
@@ -123,7 +123,7 @@ describe('다시 부른 인자가 다음 기준이 된다', () => {
     });
   });
 
-  it('영역이 바뀌면 쪽수는 처음으로 돌아간다', async () => {
+  it('changing the area resets the page to the first', async () => {
     setLastToolArguments({ query: '카페', startposition: 40 });
 
     await searchInBounds(getSearchArguments(), FAKE_BOUNDS);
@@ -131,7 +131,7 @@ describe('다시 부른 인자가 다음 기준이 된다', () => {
     expect(getSearchArguments().startposition).toBeUndefined();
   });
 
-  it('쪽을 넘겨도 앞서 바꾼 영역을 지킨다', async () => {
+  it('paging keeps the previously changed area', async () => {
     setLastToolArguments({ query: '카페' });
     await searchInBounds(getSearchArguments(), FAKE_BOUNDS);
 
@@ -144,7 +144,7 @@ describe('다시 부른 인자가 다음 기준이 된다', () => {
     });
   });
 
-  it('실패하면 기준을 바꾸지 않는다', async () => {
+  it('does not change the baseline on failure', async () => {
     setLastToolArguments({ query: '카페', area: 'radius', x1: 127.1, y1: 37.4, radius: 1000 });
     host.callServerTool.mockResolvedValueOnce({
       structuredContent: { header: { isSuccessful: false, resultCode: 100 } },
@@ -155,7 +155,7 @@ describe('다시 부른 인자가 다음 기준이 된다', () => {
     expect(getSearchArguments()).toMatchObject({ area: 'radius', radius: 1000 });
   });
 
-  it('영역에 맞는 좌표 칸만 싣는다', async () => {
+  it('includes only the coordinate fields matching the area', async () => {
     // Sending radius with `area="bbox"`, or x2/y2 with `area="radius"`, makes it unclear from
     // the arguments alone what the search used.
     await runSearch({ query: '카페', area: 'radius', x1: 127.1, y1: 37.4, radius: 500, x2: 1 });
@@ -169,8 +169,8 @@ describe('다시 부른 인자가 다음 기준이 된다', () => {
  * Re-calling a route with only options changed (the rail's `탐색` and `차종`: search option and
  * vehicle type).
  */
-describe('runRoute (경로 옵션 바꿔 다시 찾기)', () => {
-  it('빠져 온 좌표를 되꽂는다', async () => {
+describe('runRoute (re-run the route with changed options)', () => {
+  it('restores the stripped coordinates', async () => {
     // To lighten the conversation, route coordinates leave the body and arrive in
     // `_meta.routeCoords`. main.ts puts them back for model-made calls, but the template's own
     // calls skipped that path and showed **`경로 좌표가 없습니다`** (no route coordinates)
@@ -194,13 +194,13 @@ describe('runRoute (경로 옵션 바꿔 다시 찾기)', () => {
     ]);
   });
 
-  it('지도는 템플릿이 그린다 — 대화에 지도를 하나 더 띄우지 않는다', async () => {
+  it('the template draws the map — no extra map is shown in the conversation', async () => {
     await runRoute({ startX: 127.1, startY: 37.4, endX: 127.2, endY: 37.5, option: 'highway' });
 
     expect(lastArguments()).toMatchObject({ option: 'highway', showMap: false });
   });
 
-  it('도보 경로는 도보 도구를 다시 부른다 — 자동차 도구에 도보 옵션을 넘기면 거부된다', async () => {
+  it('walking routes call the walking tool again — the driving tool rejects walking options', async () => {
     await runRoute({ startX: 127.1, startY: 37.4, mode: 'pm' }, 'find_walking_route');
 
     expect(host.callServerTool.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -212,7 +212,7 @@ describe('runRoute (경로 옵션 바꿔 다시 찾기)', () => {
 /**
  * Paging for nearby category search. Re-calls **the same tool that made the result**.
  */
-describe('runSearch — 주변 분류 검색', () => {
+describe('runSearch — nearby category search', () => {
   const NEARBY = {
     catecode: '060402',
     area: 'radius' as const,
@@ -222,7 +222,7 @@ describe('runSearch — 주변 분류 검색', () => {
     sort: 'distance' as const,
   };
 
-  it('같은 도구를 영역·분류·정렬 그대로 부르고 쪽만 옮긴다', async () => {
+  it('calls the same tool with the same area, category and sort, moving only the page', async () => {
     await runSearch({ ...NEARBY, startposition: 20 }, 'search_nearby_category');
 
     expect(host.callServerTool.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -231,14 +231,14 @@ describe('runSearch — 주변 분류 검색', () => {
     expect(lastArguments()).toMatchObject({ ...NEARBY, startposition: 20, showMap: false });
   });
 
-  it('이 도구에 없는 칸은 싣지 않는다', async () => {
+  it('does not include fields this tool lacks', async () => {
     await runSearch({ ...NEARBY, query: '주유소', language: 'en' }, 'search_nearby_category');
 
     expect(lastArguments()).not.toHaveProperty('query');
     expect(lastArguments()).not.toHaveProperty('language');
   });
 
-  it('건수를 채우지 않는다 — 첫 쪽이 도구 기본값(20건)으로 왔다', async () => {
+  it('does not fill in the count — the first page came with the tool default (20)', async () => {
     // Filling to 30 as unified search does would make the page after the first 20 be `21–50`,
     // breaking the page size.
     await runSearch(NEARBY, 'search_nearby_category');
@@ -253,7 +253,7 @@ describe('runSearch — 주변 분류 검색', () => {
  * Paging for geocoding. Same approach as nearby category search: keep the conditions, move
  * only the page.
  */
-describe('runSearch — 지오코딩', () => {
+describe('runSearch — geocoding', () => {
   const GEOCODE = {
     query: '경기도 성남시 분당구 삼평동',
     posX: 127.11,
@@ -261,14 +261,14 @@ describe('runSearch — 지오코딩', () => {
     addrext: '1' as const,
   };
 
-  it('같은 도구를 조건 그대로 부르고 쪽만 옮긴다', async () => {
+  it('calls the same tool with the same conditions, moving only the page', async () => {
     await runSearch({ ...GEOCODE, startposition: 20 }, 'geocode_address');
 
     expect(host.callServerTool.mock.calls.at(-1)?.[0]).toMatchObject({ name: 'geocode_address' });
     expect(lastArguments()).toMatchObject({ ...GEOCODE, startposition: 20, showMap: false });
   });
 
-  it('건수를 채우지 않는다 — 첫 쪽이 도구 기본값(5건)으로 왔다', async () => {
+  it('does not fill in the count — the first page came with the tool default (5)', async () => {
     await runSearch(GEOCODE, 'geocode_address');
 
     expect(lastArguments().reqcount).toBeUndefined();
@@ -276,8 +276,8 @@ describe('runSearch — 지오코딩', () => {
   });
 });
 
-describe('runOptionTool (진입 지점 종류·거리 행렬 교통 바꿔 다시 찾기)', () => {
-  it('같은 도구를 인자 그대로 부르고 지도는 템플릿이 그린다', async () => {
+describe('runOptionTool (re-run with changed entry point type or distance matrix traffic)', () => {
+  it('calls the same tool with the same arguments and the template draws the map', async () => {
     await runOptionTool('find_entry_points', { posX: 127.11, posY: 37.4, kind: 'car' });
 
     expect(host.callServerTool.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -286,7 +286,7 @@ describe('runOptionTool (진입 지점 종류·거리 행렬 교통 바꿔 다�
     });
   });
 
-  it('거리 행렬은 교통만 바꾸고 지점·자리 이름은 그대로 싣는다', async () => {
+  it('the distance matrix changes only traffic and keeps points and slot names', async () => {
     const points = [
       { x: 127.11, y: 37.4, place: { name: '판교역' } },
       { x: 127.12, y: 37.38, place: { name: '서현역' } },

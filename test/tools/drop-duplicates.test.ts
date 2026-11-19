@@ -24,28 +24,28 @@ function cells(body: DataEnvelope): Cell[] {
   return rows.flatMap((row) => row.elements);
 }
 
-describe('RDM — 거리·시간의 text를 떼어 낸다', () => {
+describe('RDM — strips text from distance and duration', () => {
   const envelope = toDataEnvelope(matrixFixture, 'wrap');
   const dropped = dropMatrixText(envelope);
 
-  it('모든 칸에서 text가 사라진다', () => {
+  it('removes text from every cell', () => {
     const leftovers = cells(dropped).filter(
       (cell) => 'text' in cell.distance || 'text' in cell.duration,
     );
     expect(leftovers).toEqual([]);
   });
 
-  it('value는 그대로 남는다', () => {
+  it('keeps value unchanged', () => {
     expect(cells(dropped).map((c) => [c.distance.value, c.duration.value])).toEqual(
       cells(envelope).map((c) => [c.distance.value, c.duration.value]),
     );
   });
 
-  it('원본 봉투는 건드리지 않는다', () => {
+  it('does not mutate the original envelope', () => {
     expect(cells(envelope).every((c) => typeof c.distance.text === 'string')).toBe(true);
   });
 
-  it('떼어 낸 text는 value에서 그대로 되살아난다', () => {
+  it('stripped text can be restored from value', () => {
     for (const cell of cells(envelope)) {
       const metres = cell.distance.value ?? 0;
       const seconds = cell.duration.value ?? 0;
@@ -54,11 +54,11 @@ describe('RDM — 거리·시간의 text를 떼어 낸다', () => {
     }
   });
 
-  it('text가 없는 응답은 원본을 그대로 돌려준다', () => {
+  it('returns the original when the response has no text', () => {
     expect(dropMatrixText(dropped)).toBe(dropped);
   });
 
-  it('모르는 모양이면 아무것도 하지 않는다', () => {
+  it('does nothing for an unknown shape', () => {
     const odd = { header: envelope.header, data: { rows: 'not an array' } } as DataEnvelope;
     expect(dropMatrixText(odd)).toBe(odd);
   });

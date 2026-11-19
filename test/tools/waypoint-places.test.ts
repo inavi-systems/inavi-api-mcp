@@ -99,14 +99,14 @@ const DRIVING_ARGS = {
 
 const EMPTY_ROUTE = { header: { isSuccessful: true }, route: { data: { paths: [] } } };
 
-describe('경로 자리의 장소 정보', () => {
+describe('place info for route positions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.findRoute.mockResolvedValue(EMPTY_ROUTE);
     mocks.findPedestrianRoute.mockResolvedValue(EMPTY_ROUTE);
   });
 
-  it.each(PLACE_TOOLS)('%s — 자리마다 각각 펼쳐진다 ($ref 금지)', (_name, register) => {
+  it.each(PLACE_TOOLS)('%s — is inlined at each position (no $ref)', (_name, register) => {
     // Reusing a zod instance in several slots inlines only one and points the rest at a $ref.
     // For clients that do not resolve internal pointers, those slots' schemas vanish entirely.
     const schema = toJsonSchema(collectTool(register).config.inputSchema);
@@ -116,7 +116,7 @@ describe('경로 자리의 장소 정보', () => {
     expect(JSON.stringify(schema)).toContain('"place"');
   });
 
-  it.each(ROUTE_TOOLS)('%s — 출발·도착·경유 세 자리를 모두 받는다', (_name, register) => {
+  it.each(ROUTE_TOOLS)('%s — accepts all three slots: start, end, via', (_name, register) => {
     const schema = toJsonSchema(collectTool(register).config.inputSchema);
     const properties = schema.properties as Record<string, Record<string, unknown>>;
     for (const slot of ['startPlace', 'endPlace']) {
@@ -126,7 +126,7 @@ describe('경로 자리의 장소 정보', () => {
     expect((vias.properties?.place as Record<string, unknown>).properties).toHaveProperty('name');
   });
 
-  it('자동차 경로 — 장소는 _meta로 가고 API에는 좌표만 간다', async () => {
+  it('driving route — places go to _meta and only coordinates go to the API', async () => {
     const { handler } = collectTool(registerFindRouteTool);
 
     const result = await handler({
@@ -148,7 +148,7 @@ describe('경로 자리의 장소 정보', () => {
     expect(JSON.stringify(sent)).not.toContain('야탑역');
   });
 
-  it('도보 경로도 같은 길로 나른다', async () => {
+  it('walking route carries places the same way', async () => {
     const { handler } = collectTool(registerFindWalkingRouteTool);
 
     const result = await handler({
@@ -166,7 +166,7 @@ describe('경로 자리의 장소 정보', () => {
     expect(result._meta?.places).toEqual({ start: { name: '판교역' } });
   });
 
-  it('장소를 하나도 안 적어 보내면 _meta에 자리를 만들지 않는다', async () => {
+  it('creates no places entry in _meta when no place is sent', async () => {
     const { handler } = collectTool(registerFindRouteTool);
 
     const result = await handler({ ...DRIVING_ARGS, vias: [{ x: 127.15, y: 37.45 }] });
@@ -176,12 +176,12 @@ describe('경로 자리의 장소 정보', () => {
   });
 
   describe('collectWaypointPlaces', () => {
-    it('받은 것이 없으면 undefined다', () => {
+    it('is undefined when nothing was received', () => {
       expect(collectWaypointPlaces({})).toBeUndefined();
       expect(collectWaypointPlaces({ vias: [{}, {}] })).toBeUndefined();
     });
 
-    it('경유지는 순서를 지키고 모르는 자리는 null로 비운다', () => {
+    it('keeps waypoint order and fills unknown positions with null', () => {
       expect(collectWaypointPlaces({ vias: [{}, { place: { name: '야탑역' } }] })).toEqual({
         vias: [null, { name: '야탑역' }],
       });
@@ -189,12 +189,12 @@ describe('경로 자리의 장소 정보', () => {
   });
 });
 
-describe('좌표만 받던 나머지 도구', () => {
+describe('remaining tools that used to take only coordinates', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('최적 순서 — 번호가 아니라 좌표로 맞춰 응답 순서에 줄을 세운다', async () => {
+  it('optimal order — aligns places to the response order by coordinate, not index', async () => {
     mocks.optimizeWaypointOrder.mockResolvedValue({
       header: { isSuccessful: true },
       // Results come in visit order, reversed from the request. Trusting the index mixes up
@@ -225,7 +225,7 @@ describe('좌표만 받던 나머지 도구', () => {
     expect(sent.vias).toEqual([{ x: 127.222, y: 37.495 }]);
   });
 
-  it('거리 행렬 — 요청 순서 그대로 싣고 빈 자리는 null로 둔다', async () => {
+  it('distance matrix — keeps request order and leaves empty positions as null', async () => {
     mocks.getDistanceMatrix.mockResolvedValue({
       header: { isSuccessful: true },
       mode: 'tms',
@@ -257,7 +257,7 @@ describe('좌표만 받던 나머지 도구', () => {
   });
 
   describe('alignPlacesByCoordinate', () => {
-    it('자릿수가 깎여 돌아와도 같은 자리로 본다', () => {
+    it('treats coordinates returned with fewer digits as the same position', () => {
       expect(
         alignPlacesByCoordinate(
           [{ x: 127.110762, y: 37.402184, place: { name: '판교역' } }],
@@ -266,7 +266,7 @@ describe('좌표만 받던 나머지 도구', () => {
       ).toEqual([{ name: '판교역' }]);
     });
 
-    it('맞는 자리가 하나도 없으면 undefined다', () => {
+    it('is undefined when no position matches', () => {
       expect(
         alignPlacesByCoordinate(
           [{ x: 127.111, y: 37.395, place: { name: '판교역' } }],

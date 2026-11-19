@@ -22,9 +22,9 @@ const missing = EXPECTED.filter((path) => !actual.includes(path));
 const extra = actual.filter((path) => !EXPECTED.includes(path));
 
 if (missing.length > 0 || extra.length > 0) {
-  if (missing.length > 0) process.stderr.write(`빠진 파일: ${missing.join(', ')}\n`);
-  if (extra.length > 0) process.stderr.write(`더 들어간 파일: ${extra.join(', ')}\n`);
+  if (missing.length > 0) process.stderr.write(`Missing files: ${missing.join(', ')}\n`);
+  if (extra.length > 0) process.stderr.write(`Unexpected files: ${extra.join(', ')}\n`);
   process.exit(1);
 }
 
-process.stderr.write(`npm 묶음 ${actual.length}개 파일 확인\n`);
+process.stderr.write(`npm package: ${actual.length} files checked\n`);

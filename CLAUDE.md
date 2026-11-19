@@ -12,8 +12,9 @@ Keep the reasoning behind decisions, in general terms. Do not name other compani
 internal ids (reviews, design docs, feedback), quotes from user queries or conversations, or
 commit hashes.
 
-Code, comments, log messages, this file and commit messages are in English (Conventional Commits).
-README is the user guide and is in Korean.
+Strings users see are in Korean (UI text, README).
+Everything else is in English: comments, log messages, messages for the model, test titles, this
+file and commit messages (Conventional Commits). Korean input examples in tool descriptions stay.
 
 ## Server
 

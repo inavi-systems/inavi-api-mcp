@@ -28,16 +28,16 @@ const choose = (value: string) => {
 };
 
 describe('entryPointSelects', () => {
-  it('바꿀 수 있는 것은 종류뿐이다', () => {
+  it('only the type can be changed', () => {
     expect(entryPointSelects(ENTRY, vi.fn()).map((select) => select.label)).toEqual(['종류']);
   });
 
-  it('지금 값을 고른 것으로 보이고, 없으면 도구 기본값(전체)이다', () => {
+  it('shows the current value as selected, or the tool default (all) when absent', () => {
     expect(entryPointSelects(ENTRY, vi.fn())[0]?.value).toBe('car');
     expect(entryPointSelects({ posX: 127 }, vi.fn())[0]?.value).toBe('all');
   });
 
-  it('좌표·건수는 그대로 두고 종류만 갈아 끼운다', () => {
+  it('swaps only the type and keeps coordinates and count', () => {
     const apply = choose('taxi-building');
 
     expect(apply).toHaveBeenCalledTimes(1);

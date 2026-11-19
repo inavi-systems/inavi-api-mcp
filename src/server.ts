@@ -18,14 +18,14 @@ async function startServer(): Promise<void> {
   await server.connect(transport);
 
   logger.log('info', {
-    message: 'MCP 서버가 시작되었습니다',
+    message: 'MCP server started',
     name: packageJson.name,
     version: packageJson.version,
     transport: 'stdio',
   });
 
   const shutdown = async (): Promise<void> => {
-    logger.log('info', 'MCP 서버를 종료합니다...');
+    logger.log('info', 'MCP server shutting down');
     await server.close();
     process.exit(0);
   };
@@ -35,6 +35,6 @@ async function startServer(): Promise<void> {
 }
 
 startServer().catch((error: unknown) => {
-  logger.log('error', { message: 'MCP 서버 시작에 실패했습니다', error });
+  logger.log('error', { message: 'MCP server failed to start', error });
   process.exit(1);
 });

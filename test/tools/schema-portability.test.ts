@@ -125,8 +125,8 @@ function walk(node: unknown, path: string, visit: Visit): void {
   }
 }
 
-describe('발행 스키마의 호환성', () => {
-  it.each(SCHEMAS)('%s — 검증 키워드가 없는 자리가 없다', (_name, schema) => {
+describe('published schema compatibility', () => {
+  it.each(SCHEMAS)('%s — has no position without a validation keyword', (_name, schema) => {
     const empty: string[] = [];
     walk(schema, 'outputSchema', (node, path) => {
       if (!Object.keys(node).some((key) => VALIDATION_KEYWORDS.has(key))) empty.push(path);
@@ -136,13 +136,13 @@ describe('발행 스키마의 호환성', () => {
     expect(empty).toEqual([]);
   });
 
-  it.each(SCHEMAS)('%s — 내부 포인터($ref)를 쓰지 않는다', (_name, schema) => {
+  it.each(SCHEMAS)('%s — does not use internal pointers ($ref)', (_name, schema) => {
     // Sharing a zod instance within one schema makes the conversion point later uses at a $ref.
     // For clients that do not resolve pointers, the schema at that spot disappears entirely.
     expect(JSON.stringify(schema)).not.toContain('$ref');
   });
 
-  it.each(SCHEMAS)('%s — 본문 쪽 객체가 추가 필드를 막지 않는다', (_name, schema) => {
+  it.each(SCHEMAS)('%s — body objects do not forbid additional fields', (_name, schema) => {
     const closed: string[] = [];
     walk((schema.properties as Record<string, unknown>).data, 'data', (node, path) => {
       if (node.additionalProperties === false) closed.push(path);
@@ -152,7 +152,7 @@ describe('발행 스키마의 호환성', () => {
     expect(closed).toEqual([]);
   });
 
-  it('봉투 자체는 닫아 둔다', () => {
+  it('keeps the envelope itself closed', () => {
     // We build { header, data } ourselves. Nothing else can get mixed in.
     for (const [, schema] of SCHEMAS) {
       expect(schema.additionalProperties).toBe(false);
@@ -192,7 +192,7 @@ const FIXTURES: Fixture[] = [
   ['TSP', optimizeDataSchema, optimizeFixture, 'unwrap'],
 ];
 
-describe('실제 응답이 출력 스키마를 통과한다', () => {
+describe('real responses pass the output schema', () => {
   it.each(FIXTURES)('%s', (_label, dataSchema, raw, shape, after) => {
     const envelope = (after ?? identity)(toDataEnvelope(raw, shape));
     const result = z.object(dataEnvelopeOutputSchema(dataSchema, 'x')).safeParse(envelope);
@@ -204,7 +204,7 @@ describe('실제 응답이 출력 스키마를 통과한다', () => {
   });
 
   it.each(FIXTURES)(
-    '%s — 선언이 실제 필드를 모두 덮는다',
+    '%s — declarations cover all real fields',
     (_label, dataSchema, raw, shape, after) => {
       // Passing is not enough. The body is open, so undeclared fields pass too.
       // But if a field is undeclared, the model cannot know what it means. So count them.

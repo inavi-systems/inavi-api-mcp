@@ -19,10 +19,7 @@ const envSchema = z.object({
    * **For testing against another endpoint only. Not documented in user docs (README,
    * .env.example).** Apart from the app key, there is nothing for users to change.
    */
-  INAVI_DOMAIN: z
-    .string()
-    .url('INAVI_DOMAIN은 URL 형식이어야 합니다.')
-    .default('https://imaps.inavi.com'),
+  INAVI_DOMAIN: z.string().url('INAVI_DOMAIN must be a URL.').default('https://imaps.inavi.com'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 });
 
@@ -81,7 +78,7 @@ export type Config = typeof config;
 const stdioEnvSchema = z.object({
   INAVI_APPKEY: z
     .string()
-    .min(1, 'INAVI_APPKEY는 필수입니다. .env 파일이나 환경 변수로 설정하세요.'),
+    .min(1, 'INAVI_APPKEY is required. Set it in a .env file or as an environment variable.'),
 });
 
 export interface StdioConfig {

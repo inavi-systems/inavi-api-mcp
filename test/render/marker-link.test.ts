@@ -10,23 +10,23 @@ import {
   resetMarkerLinks,
 } from '../../ui/src/panel/marker-link';
 
-describe('focusZoom (목록을 눌렀을 때 당겨 볼 배율)', () => {
-  it('멀리서 보고 있으면 건물이 구분되는 정도로 당긴다', () => {
+describe('focusZoom (zoom level when a list item is clicked)', () => {
+  it('zooms in far enough to tell buildings apart when viewing from afar', () => {
     // Just centering it does not single out the pin when results are bunched.
     expect(focusZoom(13)).toBeGreaterThan(13);
     expect(focusZoom(15)).toBe(focusZoom(13));
   });
 
-  it('이미 더 당겨 봤으면 그대로 둔다 — 눌렀더니 멀어지면 안 된다', () => {
+  it('keeps the zoom when already closer — clicking must not zoom out', () => {
     expect(focusZoom(19)).toBe(19);
   });
 });
 
-describe('clusterThresholds (뭉친 개수 → 단계)', () => {
+describe('clusterThresholds (clustered count → level)', () => {
   // `steps` takes **the percentage of all markers clustered**, not a count. The SDK default
   // assumes hundreds of markers, so in a 47-marker result even a cluster of 7 exceeded 10% and
   // all fell into the same step; that is why they all looked the same size.
-  it('마커 수에 맞춰 문턱을 되돌린다', () => {
+  it('scales the thresholds to the marker count', () => {
     const steps = clusterThresholds(47);
 
     expect(steps).toHaveLength(4);
@@ -35,7 +35,7 @@ describe('clusterThresholds (뭉친 개수 → 단계)', () => {
     expect(steps[3]).toBeCloseTo(2 / 47, 5);
   });
 
-  it('내림차순을 지킨다 — 마커가 적어 문턱이 겹쳐도', () => {
+  it('keeps descending order — even when few markers make thresholds overlap', () => {
     for (const total of [2, 3, 6, 12, 47, 100]) {
       const steps = clusterThresholds(total);
       const descending = steps.every(
@@ -51,7 +51,7 @@ describe('clusterThresholds (뭉친 개수 → 단계)', () => {
   });
 });
 
-describe('목록 ↔ 마커 잇기', () => {
+describe('list ↔ marker linking', () => {
   const buildList = (count: number) => {
     const list = document.createElement('ul');
     list.innerHTML = Array.from(
@@ -67,7 +67,7 @@ describe('목록 ↔ 마커 잇기', () => {
     resetMarkerLinks();
   });
 
-  it('핀 수와 항목 수가 같을 때만 잇는다', () => {
+  it('links only when the pin count equals the item count', () => {
     createPinElement('1', '#000');
     createPinElement('2', '#000');
 
@@ -80,7 +80,7 @@ describe('목록 ↔ 마커 잇기', () => {
     expect(linkMarkersToList(buildList(3))).toBe(false);
   });
 
-  it('한쪽을 가리키면 양쪽이 함께 도드라진다', () => {
+  it('pointing at one side highlights both', () => {
     const pins = [createPinElement('1', '#000'), createPinElement('2', '#000')];
     const list = buildList(2);
     linkMarkersToList(list);
@@ -96,7 +96,7 @@ describe('목록 ↔ 마커 잇기', () => {
     expect(pins[1]?.classList.contains('is-linked')).toBe(false);
   });
 
-  it('목록을 누르면 지도가 그 마커로 간다', () => {
+  it('clicking the list moves the map to that marker', () => {
     const focused: unknown[] = [];
     createPinElement('1', '#000');
     createPinElement('2', '#000');
@@ -116,7 +116,7 @@ describe('목록 ↔ 마커 잇기', () => {
     expect(focused).toEqual([[127.2, 37.5]]);
   });
 
-  it('마커를 누르면 접힌 목록을 펼쳐 그 줄을 보여 준다', () => {
+  it('clicking a marker expands the collapsed list and shows that row', () => {
     let revealed = 0;
     const pins = [createPinElement('1', '#000'), createPinElement('2', '#000')];
     const list = buildList(2);
@@ -140,7 +140,7 @@ describe('목록 ↔ 마커 잇기', () => {
     );
   });
 
-  it('지도 쪽에서 불러도 목록을 펼쳐 그 줄을 가리킨다', () => {
+  it('when called from the map side, also expands the list and points to that row', () => {
     // The clusterer places **clones** of icon nodes, so listeners on the original pins never
     // fire. Renderers using clusters call this path from clusterer events (render/search.ts).
     let revealed = 0;
@@ -167,7 +167,7 @@ describe('목록 ↔ 마커 잇기', () => {
     );
   });
 
-  it('목록에 마우스를 올리면 **화면에 있는** 마커가 켜진다', () => {
+  it('hovering the list lights up the marker **on screen**', () => {
     // In clustered results the clusterer puts **clones** of icons on the map. Highlighting only
     // the originals we held changed nothing on screen (only the other direction
     // worked).
@@ -186,7 +186,7 @@ describe('목록 ↔ 마커 잇기', () => {
     expect(onMap[0]?.classList.contains('is-linked')).toBe(false);
   });
 
-  it('마커에 마우스를 올리면 목록이 따라 켜지고 그 줄로 굴러간다', () => {
+  it('hovering a marker lights up the list and scrolls to that row', () => {
     // Only highlighting it leaves rows outside the visible list unnoticed, which reads as "the
     // list does not react to hovering a marker" (other map tools work both ways).
     const pins = [createPinElement('1', '#000'), createPinElement('2', '#000')];

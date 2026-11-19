@@ -109,7 +109,7 @@ const NOT_FOUND = 100;
 
 /** Picks the result code out of a server error message (`INAVI Maps API ...: 100 - ...`). */
 export function readResultCode(message: string): number | undefined {
-  const matched = /호출 실패:\s*(\d+)/.exec(message);
+  const matched = /call failed:\s*(\d+)/.exec(message);
   return matched ? Number(matched[1]) : undefined;
 }
 

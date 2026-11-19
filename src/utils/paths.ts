@@ -18,7 +18,7 @@ function findProjectRoot(): string {
     }
     const parent = dirname(current);
     if (parent === current) {
-      throw new Error('프로젝트 루트를 찾지 못했습니다 (package.json 없음)');
+      throw new Error('Project root not found (no package.json)');
     }
     current = parent;
   }

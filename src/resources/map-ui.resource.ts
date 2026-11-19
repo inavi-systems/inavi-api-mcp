@@ -49,12 +49,12 @@ const UI_META = {
 export function registerMapUiResource(server: McpServer): void {
   registerAppResource(
     server,
-    'INAVI Maps 지도 뷰',
+    'INAVI Maps map view',
     MAP_UI_URI,
     {
       description:
-        'INAVI Maps API 도구 결과를 그리는 동적 지도 템플릿. ' +
-        '응답의 _meta.kind로 표시 방식을 고릅니다.',
+        'Interactive map template that renders INAVI Maps API tool results. ' +
+        'The display mode follows _meta.kind in the response.',
       mimeType: RESOURCE_MIME_TYPE,
       _meta: UI_META,
     },
@@ -79,8 +79,8 @@ async function loadMapUiHtml(): Promise<string> {
     return await readFile(MAP_UI_HTML_PATH, 'utf-8');
   } catch {
     throw new Error(
-      `지도 뷰 빌드 산출물을 찾을 수 없습니다: ${MAP_UI_HTML_PATH}\n` +
-        '`npm run build:ui`(또는 `npm run build`)를 먼저 실행하세요.',
+      `Map view build output not found: ${MAP_UI_HTML_PATH}\n` +
+        'Run `npm run build:ui` (or `npm run build`) first.',
     );
   }
 }

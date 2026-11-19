@@ -34,22 +34,22 @@ const choose = (args: MatrixArguments, value: string) => {
 };
 
 describe('matrixOptionSelects', () => {
-  it('바꿀 수 있는 것은 교통뿐이다', () => {
+  it('only traffic can be changed', () => {
     expect(matrixOptionSelects(MATRIX, vi.fn()).map((select) => select.label)).toEqual(['교통']);
   });
 
-  it('인자에 없으면 도구 기본값(미반영)이 고른 것으로 보인다', () => {
+  it('shows the tool default (not applied) as selected when absent from the arguments', () => {
     expect(matrixOptionSelects(MATRIX, vi.fn())[0]?.value).toBe('off');
     expect(matrixOptionSelects({ ...MATRIX, traffic: true }, vi.fn())[0]?.value).toBe('on');
   });
 
-  it('지점·차량 제원은 그대로 두고 교통만 불리언으로 갈아 끼운다', () => {
+  it('keeps points and vehicle specs and swaps only traffic as a boolean', () => {
     const apply = choose(MATRIX, 'on');
 
     expect(apply.mock.calls[0]?.[0]).toEqual({ ...MATRIX, traffic: true });
   });
 
-  it('미반영으로 되돌리면 false를 보낸다', () => {
+  it('sends false when switched back to not applied', () => {
     const apply = choose({ ...MATRIX, traffic: true }, 'off');
 
     expect(apply.mock.calls[0]?.[0]).toMatchObject({ traffic: false });

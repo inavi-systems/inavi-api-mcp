@@ -62,12 +62,12 @@ function outsideQuotes(text: string): string {
   return text.replace(/"[^"]*"/g, '""').replace(/「[^」]*」/g, '');
 }
 
-describe('도구 선언 규격 (설계 1.10)', () => {
-  it('모델에게 보이는 도구 11종이 모두 등록된다', () => {
+describe('tool declaration spec', () => {
+  it('registers all 11 model-visible tools', () => {
     expect(tools.size).toBe(11);
   });
 
-  it('제목과 설명이 영문이다', () => {
+  it('titles and descriptions are in English', () => {
     for (const [name, tool] of tools) {
       expect(tool.title, `${name}.title`).toBeDefined();
       expect(outsideQuotes(tool.title ?? ''), `${name}.title`).not.toMatch(/[가-힣]/);
@@ -75,7 +75,7 @@ describe('도구 선언 규격 (설계 1.10)', () => {
     }
   });
 
-  it('인자 설명도 영문이다', () => {
+  it('argument descriptions are in English too', () => {
     for (const [name, tool] of tools) {
       for (const [field, schema] of Object.entries(tool.inputSchema ?? {})) {
         const description = (schema as { description?: string }).description ?? '';
@@ -84,7 +84,7 @@ describe('도구 선언 규격 (설계 1.10)', () => {
     }
   });
 
-  it('어느 나라인지 모호한 말을 쓰지 않는다', () => {
+  it('avoids wording that leaves the country ambiguous', () => {
     // "국내" gives the model no frame of reference. Pin the scope down as South Korea.
     for (const [name, tool] of tools) {
       const text = `${tool.title ?? ''} ${tool.description ?? ''}`;
@@ -92,7 +92,7 @@ describe('도구 선언 규격 (설계 1.10)', () => {
     }
   });
 
-  it('지리적 범위를 밝힌다', () => {
+  it('states the geographic scope', () => {
     // This server covers Korea only. The title or description must say so somewhere.
     for (const [name, tool] of tools) {
       const text = `${tool.title ?? ''} ${tool.description ?? ''}`;
@@ -100,7 +100,7 @@ describe('도구 선언 규격 (설계 1.10)', () => {
     }
   });
 
-  it('설명문이 분량 규격 안에 있다', () => {
+  it('descriptions stay within the length limit', () => {
     // With 11 tools, total description length is a direct cost. If too long, trim
     // ALTERNATIVES first.
     for (const [name, tool] of tools) {
@@ -108,7 +108,7 @@ describe('도구 선언 규격 (설계 1.10)', () => {
     }
   });
 
-  it('다른 도구를 언제 쓸지 알려 준다', () => {
+  it('says when to use another tool', () => {
     // With 11 tools, "when to use another one" is the core of a description.
     // Only local lookup tools with no alternative are exempt.
     for (const [name, tool] of tools) {

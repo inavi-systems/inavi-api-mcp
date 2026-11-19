@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 
 describe('setHostTheme', () => {
-  it('호스트가 알려 준 테마를 따른다', async () => {
+  it('follows the theme the host reports', async () => {
     const { setHostTheme } = await freshTheme();
 
     setHostTheme('dark');
@@ -39,7 +39,7 @@ describe('setHostTheme', () => {
     expect(applied.calls.at(-1)).toBe('dark');
   });
 
-  it('모른다고 알려 오면 알던 값을 지우지 않는다', async () => {
+  it('keeps the known value when the host reports unknown', async () => {
     // The context sent on a display mode change sometimes lacks theme.
     // Taking it as is would drop a dark view to light when going fullscreen.
     const { setHostTheme } = await freshTheme();
@@ -52,7 +52,7 @@ describe('setHostTheme', () => {
 });
 
 describe('setThemePreference', () => {
-  it('사용자가 고른 값이 호스트보다 우선한다', async () => {
+  it('the user choice takes precedence over the host', async () => {
     const { setHostTheme, setThemePreference } = await freshTheme();
 
     setHostTheme('dark');
@@ -65,7 +65,7 @@ describe('setThemePreference', () => {
     expect(applied.calls.at(-1)).toBe('light');
   });
 
-  it('자동으로 되돌리면 호스트 값을 다시 따른다', async () => {
+  it('follows the host value again when switched back to auto', async () => {
     const { setHostTheme, setThemePreference } = await freshTheme();
 
     setHostTheme('dark');
@@ -76,8 +76,8 @@ describe('setThemePreference', () => {
   });
 });
 
-describe('호스트가 한 번도 알려 주지 않았을 때', () => {
-  it('기기 설정을 따른다', async () => {
+describe('when the host has never reported', () => {
+  it('follows the device setting', async () => {
     stubSystemTheme(true);
     const { setThemePreference } = await freshTheme();
 
@@ -86,7 +86,7 @@ describe('호스트가 한 번도 알려 주지 않았을 때', () => {
     expect(applied.calls.at(-1)).toBe('dark');
   });
 
-  it('기기가 밝게면 밝게', async () => {
+  it('light when the device is light', async () => {
     stubSystemTheme(false);
     const { setThemePreference } = await freshTheme();
 

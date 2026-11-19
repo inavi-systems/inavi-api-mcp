@@ -23,7 +23,7 @@ import { renderInto } from '../../ui/src/render-host';
  * second line.
  */
 const SERVER_MESSAGE =
-  'INAVI Maps API 호출 실패: 100 - Result Not Found\n' +
+  'INAVI Maps API call failed: 100 - Result Not Found\n' +
   'Nothing matched. Broaden the search or try different wording, then call again.';
 
 function errorResult(text: string) {
@@ -31,38 +31,38 @@ function errorResult(text: string) {
 }
 
 describe('readResultCode', () => {
-  it('서버 에러 메시지에서 결과 코드를 집는다', () => {
+  it('extracts the result code from the server error message', () => {
     expect(readResultCode(SERVER_MESSAGE)).toBe(100);
   });
 
-  it('코드가 없으면 undefined', () => {
+  it('undefined when there is no code', () => {
     expect(readResultCode('응답 본문을 읽지 못했습니다.')).toBeUndefined();
   });
 });
 
 describe('toolErrorText', () => {
-  it('모델용 영문 힌트를 사용자 문구에 싣지 않는다', () => {
+  it('does not put the English hint meant for the model into the user message', () => {
     const text = toolErrorText(errorResult(SERVER_MESSAGE), SEARCH_AREA);
 
     expect(text).not.toMatch(/Broaden the search/);
     expect(text).not.toMatch(/[A-Za-z]{4,}/);
   });
 
-  it('결과 없음(100)은 고장이 아니라 답이라고 적는다', () => {
+  it('states that no results (100) is an answer, not a failure', () => {
     // Saying "오류" (error) makes the user think something is broken.
     expect(toolErrorText(errorResult(SERVER_MESSAGE), SEARCH_AREA)).toBe(
       '검색 결과가 존재하지 않습니다.',
     );
   });
 
-  it('결과 없음은 **어디서 물었는지**에 따라 다르게 적는다', () => {
+  it('words no results differently depending on **where it was asked**', () => {
     // Someone who just clicked the map once cannot be told to "set the area again".
     expect(toolErrorText(errorResult(SERVER_MESSAGE), CLICKED_POINT)).toBe(
       '주소가 존재하지 않습니다. 다른 지점을 클릭해주세요.',
     );
   });
 
-  it('코드를 읽지 못해도 원문을 베껴 쓰지 않는다', () => {
+  it('does not copy the raw text even when the code cannot be read', () => {
     const text = toolErrorText(errorResult('Unexpected token < in JSON at position 0'));
 
     expect(text).not.toMatch(/Unexpected token/);
@@ -70,33 +70,33 @@ describe('toolErrorText', () => {
 });
 
 describe('userErrorText', () => {
-  it('인증 실패는 서버 설정 문제임을 알린다', () => {
+  it('reports an auth failure as a server configuration problem', () => {
     expect(userErrorText(300)).toMatch(/서버 설정/);
   });
 
-  it('한도 소진은 다시 시도하라고 하지 않는다', () => {
+  it('does not suggest retrying when the quota is exhausted', () => {
     const text = userErrorText(302);
 
     expect(text).toMatch(/한도|모두 썼습니다/);
     expect(text).not.toMatch(/범위를 넓/);
   });
 
-  it('표에 없는 코드는 대역으로 떨구고 코드를 남긴다', () => {
+  it('falls back to the code range for codes not in the table and keeps the code', () => {
     expect(userErrorText(672)).toContain('672');
     expect(userErrorText(672)).toMatch(/경로/);
   });
 
-  it('자리 이름을 주지 않아도 문장이 된다', () => {
+  it('reads as a sentence even without a location name', () => {
     expect(userErrorText(206)).toMatch(/^요청한 곳에서는/);
   });
 
-  it('자리 이름을 준 코드에는 그 자리를 적는다', () => {
+  it('mentions the location for a code given a location name', () => {
     expect(userErrorText(206, SEARCH_AREA)).toMatch(/^이 영역에서는/);
   });
 });
 
 describe('displayText', () => {
-  it('기술 원인은 화면에 내보내지 않는다', () => {
+  it('does not show the technical cause on screen', () => {
     // Why the map fails to load (CSP, CDN, blob Worker) is an integration issue; the user can do
     // nothing about it.
     const error = new DisplayError(
@@ -110,14 +110,14 @@ describe('displayText', () => {
     expect(error.message).toMatch(/worker-src/);
   });
 
-  it('서버 실패 원문이 섞여 와도 코드로 문구를 고른다', () => {
-    const error = new Error('INAVI Maps API 호출 실패: 300 - Authentication Failed\nApp key ...');
+  it('picks the message by code even when raw server failure text is mixed in', () => {
+    const error = new Error('INAVI Maps API call failed: 300 - Authentication Failed\nApp key ...');
 
     expect(displayText(error)).toMatch(/서버 설정/);
     expect(displayText(error)).not.toMatch(/App key/);
   });
 
-  it('우리가 던진 사용자 문구는 그대로 쓴다', () => {
+  it('uses our own user-facing message as-is', () => {
     expect(displayText(new Error('응답 본문을 읽지 못했습니다.'))).toBe(
       '응답 본문을 읽지 못했습니다.',
     );
@@ -129,7 +129,7 @@ describe('displayText', () => {
  * sits on the map), so things that cannot be done get `data-tone="warn"`; CSS tokens pick the
  * color (`--hint-*`).
  */
-describe('지도 위 안내 띠', () => {
+describe('notice banner over the map', () => {
   beforeEach(() => {
     document.documentElement.className = '';
     document.body.className = '';
@@ -141,7 +141,7 @@ describe('지도 위 안내 띠', () => {
       </div>`;
   });
 
-  it('실패는 사용자 문구를 주의 결로 띄운다', async () => {
+  it('shows a failure as a user message in the warning style', async () => {
     await renderInto(
       { header: { isSuccessful: false, resultCode: 100, resultMessage: 'Result Not Found' } },
       { kind: 'search' },
@@ -153,7 +153,7 @@ describe('지도 위 안내 띠', () => {
     expect(hint?.dataset.tone).toBe('warn');
   });
 
-  it('지도가 아직 없으면 띠가 아니라 화면으로 알린다', async () => {
+  it('reports on the screen instead of a banner when the map does not exist yet', async () => {
     // `.status` has inset: 0, so it is shown **instead of the map** (reportProblem in
     // render-host.ts).
     document.getElementById('map')?.remove();

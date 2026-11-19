@@ -28,7 +28,7 @@ function stripCoords(payload: ToolPayload): { body: ToolPayload; coords: RouteCo
 }
 
 describe('restoreCoords', () => {
-  it('_meta로 온 좌표를 본문에 되꽂는다', () => {
+  it('restores coordinates from _meta into the body', () => {
     const { body, coords } = stripCoords(fixture());
 
     const restored = restoreCoords(body, { showMap: true, routeCoords: coords });
@@ -36,7 +36,7 @@ describe('restoreCoords', () => {
     expect(restored?.data?.paths).toEqual(fixture().data?.paths);
   });
 
-  it('되꽂은 응답이 원본과 똑같이 그려진다', () => {
+  it('the restored response renders identically to the original', () => {
     const { body, coords } = stripCoords(fixture());
     const restored = restoreCoords(body, { routeCoords: coords });
 
@@ -52,7 +52,7 @@ describe('restoreCoords', () => {
     expect(after.polylines).toEqual(before.polylines);
   });
 
-  it('본문에 좌표가 이미 있으면 덮어쓰지 않는다', () => {
+  it('does not overwrite coordinates already in the body', () => {
     const payload = fixture();
 
     const restored = restoreCoords(payload, { routeCoords: [[{ x: 0, y: 0 }]] });
@@ -60,14 +60,14 @@ describe('restoreCoords', () => {
     expect(restored?.data?.paths).toEqual(fixture().data?.paths);
   });
 
-  it('_meta에 좌표가 없으면 본문을 그대로 둔다', () => {
+  it('leaves the body as-is when _meta has no coordinates', () => {
     const { body } = stripCoords(fixture());
 
     expect(restoreCoords(body, { showMap: true })).toBe(body);
     expect(restoreCoords(body, undefined)).toBe(body);
   });
 
-  it('경로 응답이 아니면 손대지 않는다', () => {
+  it('leaves non-route responses untouched', () => {
     const payload: ToolPayload = { data: { adm: [] } };
 
     expect(restoreCoords(payload, { routeCoords: [[{ x: 1, y: 2 }]] })).toBe(payload);
@@ -98,8 +98,8 @@ function stripPolygons(payload: ToolPayload): { body: ToolPayload; coords: Route
   return { body, coords };
 }
 
-describe('restoreCoords — 공간 검색 폴리곤', () => {
-  it('_meta로 온 폴리곤 좌표를 본문에 되꽂는다', () => {
+describe('restoreCoords — spatial search polygons', () => {
+  it('restores polygon coordinates from _meta into the body', () => {
     const { body, coords } = stripPolygons(polygonFixturePayload());
 
     expect(polygonLists(body)[0]?.polygon).toBeUndefined();
@@ -109,7 +109,7 @@ describe('restoreCoords — 공간 검색 폴리곤', () => {
     expect(restored).toEqual(polygonFixturePayload());
   });
 
-  it('평탄하게 펼친 순서 그대로 꽂는다', () => {
+  it('inserts them in the flattened order', () => {
     const { body, coords } = stripPolygons(polygonFixturePayload());
     const restored = restoreCoords(body, { polygonCoords: coords });
 
@@ -120,7 +120,7 @@ describe('restoreCoords — 공간 검색 폴리곤', () => {
     });
   });
 
-  it('includeCoords로 이미 담겨 온 좌표는 덮지 않는다', () => {
+  it('does not overwrite coordinates already included via includeCoords', () => {
     const payload = polygonFixturePayload();
     const before = polygonLists(payload)[0]?.polygon;
 
@@ -129,7 +129,7 @@ describe('restoreCoords — 공간 검색 폴리곤', () => {
     expect(polygonLists(payload)[0]?.polygon).toBe(before);
   });
 
-  it('경로와 폴리곤이 서로를 건드리지 않는다', () => {
+  it('routes and polygons do not affect each other', () => {
     const { body, coords } = stripCoords(fixture());
     const restored = restoreCoords(body, {
       routeCoords: coords,
@@ -140,7 +140,7 @@ describe('restoreCoords — 공간 검색 폴리곤', () => {
     expect(restored?.data?.polygondata).toBeUndefined();
   });
 
-  it('폴리곤 응답이 아니면 아무것도 하지 않는다', () => {
+  it('does nothing for non-polygon responses', () => {
     const payload = fixture();
     expect(restoreCoords(payload, { polygonCoords: [[{ x: 0, y: 0 }]] })).toBe(payload);
   });

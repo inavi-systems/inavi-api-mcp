@@ -19,7 +19,7 @@ export class INaviApiError extends Error {
     readonly resultMessage: string,
   ) {
     const { kind, hint } = adviseError(resultCode);
-    super(`INAVI Maps API 호출 실패: ${resultCode} - ${resultMessage}\n${hint}`);
+    super(`INAVI Maps API call failed: ${resultCode} - ${resultMessage}\n${hint}`);
     this.name = 'INaviApiError';
     this.kind = kind;
     this.hint = hint;
@@ -77,25 +77,25 @@ export class INaviHttpClient {
 
   private async request<T extends INaviBaseResponse>(url: string, init: RequestInit): Promise<T> {
     const safeUrl = maskAppkey(url);
-    logger.log('info', { message: 'INAVI Maps API 호출', url: safeUrl, method: init.method });
+    logger.log('info', { message: 'INAVI Maps API request', url: safeUrl, method: init.method });
 
     const response = await fetch(url, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
 
     if (!response.ok) {
       throw new Error(
-        `INAVI Maps API HTTP 오류: ${response.status} ${response.statusText} (${safeUrl})`,
+        `INAVI Maps API HTTP error: ${response.status} ${response.statusText} (${safeUrl})`,
       );
     }
 
     const data = (await response.json()) as T;
 
     if (!data.header) {
-      throw new Error(`INAVI Maps API 응답에 header가 없습니다 (${safeUrl})`);
+      throw new Error(`INAVI Maps API response has no header (${safeUrl})`);
     }
     if (!data.header.isSuccessful) {
       const error = new INaviApiError(data.header.resultCode, data.header.resultMessage);
       logger.log('error', {
-        message: 'INAVI Maps API가 실패를 반환했습니다',
+        message: 'INAVI Maps API returned a failure',
         url: safeUrl,
         resultCode: error.resultCode,
         resultMessage: error.resultMessage,
@@ -104,7 +104,7 @@ export class INaviHttpClient {
       throw error;
     }
 
-    logger.log('info', { message: 'INAVI Maps API 응답 수신', url: safeUrl });
+    logger.log('info', { message: 'INAVI Maps API response received', url: safeUrl });
     return data;
   }
 }

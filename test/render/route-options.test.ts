@@ -44,28 +44,28 @@ const choose = (option: string, value: string) => {
 };
 
 describe('routeOptionSelects', () => {
-  it('바꿀 수 있는 것은 탐색 기준과 차종뿐이다', () => {
+  it('only the search criterion and vehicle type can be changed', () => {
     expect(routeOptionSelects(ROUTE, vi.fn()).map((select) => select.label)).toEqual([
       '탐색',
       '차종',
     ]);
   });
 
-  it('지금 값을 고른 것으로 보인다', () => {
+  it('shows the current value as selected', () => {
     const [search, car] = routeOptionSelects(ROUTE, vi.fn());
 
     expect(search?.value).toBe('free_road');
     expect(car?.value).toBe('3');
   });
 
-  it('인자에 없으면 도구 기본값이 고른 것으로 보인다', () => {
+  it('shows the tool default as selected when absent from the arguments', () => {
     const [search, car] = routeOptionSelects({ startX: 127 }, vi.fn());
 
     expect(search?.value).toBe('default');
     expect(car?.value).toBe('1');
   });
 
-  it('출발·도착은 그대로 두고 옵션만 갈아 끼운다', () => {
+  it('keeps origin and destination and swaps only the options', () => {
     const apply = vi.fn();
     mount(routeOptionSelects(ROUTE, apply));
 
@@ -80,7 +80,7 @@ describe('routeOptionSelects', () => {
     });
   });
 
-  it('차종은 숫자로 넘긴다 — 도구가 숫자를 받는다', () => {
+  it('passes vehicle type as a number — the tool accepts a number', () => {
     const apply = vi.fn();
     mount(routeOptionSelects(ROUTE, apply));
 
@@ -89,7 +89,7 @@ describe('routeOptionSelects', () => {
     expect(apply.mock.calls[0]?.[0]).toMatchObject({ carType: 6 });
   });
 
-  it('줄이 둘이어도 꼬리표가 제 칸을 가리킨다', () => {
+  it('labels point to their own fields even with two rows', () => {
     // Duplicate ids would make clicking a label open the wrong field.
     mount();
 
@@ -113,34 +113,34 @@ const WALK: WalkingArguments = {
 };
 
 describe('walkingOptionSelects', () => {
-  it('바꿀 수 있는 것은 이동 수단과 탐색 기준뿐이다', () => {
+  it('only the travel mode and search criterion can be changed', () => {
     expect(walkingOptionSelects(WALK, vi.fn()).map((select) => select.label)).toEqual([
       '이동',
       '탐색',
     ]);
   });
 
-  it('지금 값을 고른 것으로 보인다', () => {
+  it('shows the current value as selected', () => {
     const [mode, option] = walkingOptionSelects(WALK, vi.fn());
 
     expect(mode?.value).toBe('pm');
     expect(option?.value).toBe('easy');
   });
 
-  it('인자에 없으면 도구 기본값이 고른 것으로 보인다', () => {
+  it('shows the tool default as selected when absent from the arguments', () => {
     const [mode, option] = walkingOptionSelects({ startX: 127 }, vi.fn());
 
     expect(mode?.value).toBe('walk');
     expect(option?.value).toBe('recommended');
   });
 
-  it('이동 수단은 도구가 받는 두 값뿐이다 — 자전거는 pm에 들어 있다', () => {
+  it('travel mode has only the two values the tool accepts — bicycles are included in pm', () => {
     const [mode] = walkingOptionSelects(WALK, vi.fn());
 
     expect(mode?.choices.map((choice) => choice.value)).toEqual(['walk', 'pm']);
   });
 
-  it('출발·도착은 그대로 두고 옵션만 갈아 끼운다', () => {
+  it('keeps origin and destination and swaps only the options', () => {
     const apply = vi.fn();
     mount(walkingOptionSelects(WALK, apply));
 
@@ -155,7 +155,7 @@ describe('walkingOptionSelects', () => {
     });
   });
 
-  it('이동 수단을 바꿔도 탐색 기준은 그대로다', () => {
+  it('changing the travel mode keeps the search criterion', () => {
     const apply = vi.fn();
     mount(walkingOptionSelects(WALK, apply));
 

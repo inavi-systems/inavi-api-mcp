@@ -11,19 +11,19 @@ import { PIN_SERIES, seriesColor } from '../../ui/src/map/map-colors';
 const optimizePayload = enveloped(optimizeFixture, 'unwrap');
 const matrixPayload = enveloped(matrixFixture, 'wrap', droppedMatrixText);
 
-describe('봉투 (서버 src/tools/common/envelope.ts와 같은 모양)', () => {
-  it('wrap은 없던 껍질을 만든다 — RDM만 본문 래퍼 키가 없다', () => {
+describe('envelope (same shape as the server src/tools/common/envelope.ts)', () => {
+  it('wrap creates the missing shell — only RDM has no body wrapper key', () => {
     expect(matrixPayload.data?.mode).toBe('tms');
     expect(matrixPayload.data?.origins).toHaveLength(3);
     expect(matrixPayload.data?.rows).toHaveLength(3);
   });
 
-  it('asIs·unwrap은 본문의 result(boolean)를 뺀다', () => {
+  it('asIs and unwrap strip result (boolean) from the body', () => {
     expect(optimizePayload.data).not.toHaveProperty('result');
     expect(optimizePayload.data?.optimize).toHaveLength(5);
   });
 
-  it('RDM의 distance.text·duration.text는 떼고 넣는다', () => {
+  it('strips RDM distance.text and duration.text before passing it in', () => {
     const element = matrixPayload.data?.rows?.[0]?.elements?.[0];
 
     expect(element?.distance?.text).toBeUndefined();
@@ -32,8 +32,8 @@ describe('봉투 (서버 src/tools/common/envelope.ts와 같은 모양)', () => 
   });
 });
 
-describe('renderOptimize (실제 TSP 응답 기준)', () => {
-  it('선을 긋지 않는다 — 응답에 실제 주행 경로가 없다', () => {
+describe('renderOptimize (based on a real TSP response)', () => {
+  it('draws no line — the response has no actual driving route', () => {
     const { inavi, map, polylines, markers } = createFakeInavi();
 
     renderOptimize(inavi, map, optimizePayload);
@@ -42,7 +42,7 @@ describe('renderOptimize (실제 TSP 응답 기준)', () => {
     expect(markers).toHaveLength(5);
   });
 
-  it('담긴 순서가 방문 순서다 — index(요청 순서)로 다시 세우지 않는다', () => {
+  it('the stored order is the visiting order — does not reorder by index (request order)', () => {
     const { inavi, map } = createFakeInavi();
     const points = optimizePayload.data?.optimize ?? [];
 
@@ -53,7 +53,7 @@ describe('renderOptimize (실제 TSP 응답 기준)', () => {
     expect(result.coordinates).toEqual(points.map((point) => [point.x, point.y]));
   });
 
-  it('첫 지점의 distance 0을 "0m 걸렸다"로 적지 않는다', () => {
+  it('does not write distance 0 of the first point as "took 0m"', () => {
     const { inavi, map } = createFakeInavi();
     const result = renderOptimize(inavi, map, optimizePayload);
 
@@ -62,7 +62,7 @@ describe('renderOptimize (실제 TSP 응답 기준)', () => {
     expect(second).toContain('이전 지점에서');
   });
 
-  it('실제 경로는 대화로 넘긴다 — 템플릿이 find_route를 직접 부르지 않는다', () => {
+  it('hands the actual route to the conversation — the template does not call find_route directly', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderOptimize(inavi, map, optimizePayload);
@@ -76,7 +76,7 @@ describe('renderOptimize (실제 TSP 응답 기준)', () => {
     expect(message.split('→')).toHaveLength(5);
   });
 
-  it('전체 거리·시간을 요약에 적는다', () => {
+  it('puts total distance and time in the summary', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderOptimize(inavi, map, optimizePayload);
@@ -84,7 +84,7 @@ describe('renderOptimize (실제 TSP 응답 기준)', () => {
     expect(result.summary).toBe('방문 5곳 · 28.0km · 36분');
   });
 
-  it('결과가 없으면 안내 문구를 돌려준다', () => {
+  it('returns a notice message when there are no results', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderOptimize(inavi, map, { data: { optimize: [] } });
@@ -94,8 +94,8 @@ describe('renderOptimize (실제 TSP 응답 기준)', () => {
   });
 });
 
-describe('renderMatrix (실제 RDM 응답 기준)', () => {
-  it('출발·도착 지점만 찍고 선은 긋지 않는다', () => {
+describe('renderMatrix (based on a real RDM response)', () => {
+  it('pins only origins and destinations and draws no lines', () => {
     const { inavi, map, markers, polylines } = createFakeInavi();
 
     const result = renderMatrix(inavi, map, matrixPayload);
@@ -105,7 +105,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
     expect(result.coordinates).toHaveLength(5);
   });
 
-  it('"경도,위도" 문자열을 갈라 좌표로 쓴다 — 객체가 아니다', () => {
+  it('splits the "longitude,latitude" string into coordinates — it is not an object', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderMatrix(inavi, map, matrixPayload);
@@ -114,7 +114,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
     expect(result.coordinates[3]).toEqual([127.0276, 37.4979]);
   });
 
-  it('떼어 낸 text를 value에서 다시 만든다', () => {
+  it('rebuilds the stripped text from value', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderMatrix(inavi, map, matrixPayload);
@@ -126,7 +126,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
     expect(result.summary).toBe('출발 3곳 → 도착 2곳 · 6개 구간');
   });
 
-  it('destinations가 없으면 지점끼리의 행렬이라 마커를 두 번 찍지 않는다', () => {
+  it('without destinations it is a point-to-point matrix, so markers are not pinned twice', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const zero = { distance: { value: 0 }, duration: { value: 0 }, status: 'OK' };
@@ -144,7 +144,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
     expect(result.summary).toBe('방문지 2곳 · 2개 구간');
   });
 
-  it('길을 못 찾은 칸은 0m가 아니라 상태를 보여 준다', () => {
+  it('cells with no route found show the status instead of 0m', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderMatrix(inavi, map, {
@@ -159,7 +159,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
     expect(result.listHtml).not.toContain('0m');
   });
 
-  it('지점 좌표가 없으면 안내 문구를 돌려준다', () => {
+  it('returns a notice message when point coordinates are missing', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderMatrix(inavi, map, { data: { rows: [] } });
@@ -174,7 +174,7 @@ describe('renderMatrix (실제 RDM 응답 기준)', () => {
  * the tool input arrives as `_meta.places`. Without it, slot numbers and coordinates are shown
  * as before.
  */
-describe('최적 순서·거리 행렬의 장소 정보', () => {
+describe('place info for optimal order and distance matrix', () => {
   const OPTIMIZE = {
     data: {
       optimize: [
@@ -198,7 +198,7 @@ describe('최적 순서·거리 행렬의 장소 정보', () => {
     return fake.infoWindowContents[fake.infoWindowContents.length - 1] ?? '';
   }
 
-  it('최적 순서 — 이름이 제목, 자리 이름이 칩, 요청 순서는 작은 줄로 내려간다', () => {
+  it('optimal order — the name is the title, the slot name a chip, and the request order moves to a small line', () => {
     const fake = createFakeInavi();
 
     renderOptimize(fake.inavi, fake.map, OPTIMIZE, {
@@ -219,7 +219,7 @@ describe('최적 순서·거리 행렬의 장소 정보', () => {
     expect(first).not.toContain('127.111');
   });
 
-  it('최적 순서 — 장소를 안 받으면 예전처럼 자리 이름과 좌표다', () => {
+  it('optimal order — without places, shows the slot name and coordinates as before', () => {
     const fake = createFakeInavi();
 
     renderOptimize(fake.inavi, fake.map, OPTIMIZE);
@@ -228,7 +228,7 @@ describe('최적 순서·거리 행렬의 장소 정보', () => {
     expect(cardOf(fake, 0)).toContain('127.111');
   });
 
-  it('거리 행렬 — 핀과 표의 머리에 이름을 쓴다', () => {
+  it('distance matrix — uses names on pins and table headers', () => {
     const fake = createFakeInavi();
 
     const result = renderMatrix(fake.inavi, fake.map, MATRIX, {
@@ -241,7 +241,7 @@ describe('최적 순서·거리 행렬의 장소 정보', () => {
     expect(result.listHtml).toContain('서현역');
   });
 
-  it('거리 행렬 — 장소를 안 받으면 자리 번호와 좌표다', () => {
+  it('distance matrix — without places, shows slot numbers and coordinates', () => {
     const fake = createFakeInavi();
 
     const result = renderMatrix(fake.inavi, fake.map, MATRIX);
@@ -257,7 +257,7 @@ describe('최적 순서·거리 행렬의 장소 정보', () => {
  * **A different color per index.** With many points all in the same role, every pin was one
  * color with only the number differing, so it was hard to tell which was which on the map.
  */
-describe('번호로 가리키는 핀은 순번마다 색이 다르다', () => {
+describe('numbered pins get a different color per sequence number', () => {
   /** The text inside a pin has the pin's color (render/pin.ts). Read the color from there. */
   function pinColors(fake: ReturnType<typeof createFakeInavi>): string[] {
     return fake.markers.map((marker) => {
@@ -266,14 +266,14 @@ describe('번호로 가리키는 핀은 순번마다 색이 다르다', () => {
     });
   }
 
-  it('열 가지를 돌려 쓰고 열한 번째부터 처음으로 돌아간다', () => {
+  it('cycles through ten colors and restarts from the first at the eleventh', () => {
     expect(PIN_SERIES).toHaveLength(10);
     expect(seriesColor(0)).not.toBe(seriesColor(1));
     expect(seriesColor(10)).toBe(seriesColor(0));
     expect(seriesColor(21)).toBe(seriesColor(1));
   });
 
-  it('거리 행렬 — 출발 다음에 도착이 이어지도록 센다', () => {
+  it('distance matrix — counts so destinations continue after origins', () => {
     const fake = createFakeInavi();
 
     renderMatrix(fake.inavi, fake.map, {
@@ -288,7 +288,7 @@ describe('번호로 가리키는 핀은 순번마다 색이 다르다', () => {
     expect(new Set(pinColors(fake)).size).toBe(3);
   });
 
-  it('최적 순서 — 목록의 순번 배지도 핀과 같은 색이다', () => {
+  it('optimal order — list sequence badges share the pin color', () => {
     const fake = createFakeInavi();
 
     const result = renderOptimize(fake.inavi, fake.map, {
@@ -307,8 +307,8 @@ describe('번호로 가리키는 핀은 순번마다 색이 다르다', () => {
   });
 });
 
-describe('거리 행렬 목록은 출발지로 묶는다', () => {
-  it('머리글 한 줄 + 도착지 줄들, 양쪽에 번호 배지', () => {
+describe('groups the distance matrix list by origin', () => {
+  it('one header row + destination rows, with number badges on both sides', () => {
     const { inavi, map } = createFakeInavi();
     const leg = { distance: { value: 1000 }, duration: { value: 600 }, status: 'OK' };
     const zero = { distance: { value: 0 }, duration: { value: 0 }, status: 'OK' };

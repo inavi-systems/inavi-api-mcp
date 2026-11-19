@@ -154,7 +154,7 @@ function listOf(html: string): HTMLUListElement {
   return list;
 }
 
-describe('목록 한 줄은 어느 결과든 같은 마크업이다', () => {
+describe('a list row has the same markup for every result', () => {
   it.each(PIN_RESULTS)('$name', ({ render, payload }) => {
     const { inavi, map } = createFakeInavi();
 
@@ -197,7 +197,7 @@ describe('목록 한 줄은 어느 결과든 같은 마크업이다', () => {
     }
   });
 
-  it('행정구역 경계는 핀을 세우지 않지만 목록 줄은 같은 모양이다', () => {
+  it('administrative boundaries set no pin, but their list row has the same shape', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const result = renderBoundary(inavi, map, {
@@ -230,7 +230,7 @@ describe('목록 한 줄은 어느 결과든 같은 마크업이다', () => {
     expect(item?.querySelector('.result-body strong')?.textContent).toBe('41135109');
   });
 
-  it('지표 나열도 목록과 같은 규칙으로 접는다', () => {
+  it('metric listings fold by the same rules as lists', () => {
     // Only values used for scanning stay expanded: for routes, distance, time and fare. Search
     // options, taxi fare and predicted times are for after picking.
     const { inavi, map } = createFakeInavi();
@@ -251,28 +251,31 @@ describe('목록 한 줄은 어느 결과든 같은 마크업이다', () => {
     expect(open).not.toContain('탐색 옵션');
   });
 
-  it.each(STAT_RESULTS)('$name은 지표 나열이라 .stat-item만 쓴다', ({ render, payload }) => {
-    const { inavi, map } = createFakeInavi();
+  it.each(STAT_RESULTS)(
+    '$name is a metric listing, so it uses only .stat-item',
+    ({ render, payload }) => {
+      const { inavi, map } = createFakeInavi();
 
-    const list = listOf(render(inavi, map, payload).listHtml);
+      const list = listOf(render(inavi, map, payload).listHtml);
 
-    expect(list.querySelectorAll('.stat-item').length).toBeGreaterThan(0);
-    // Reverse geocoding used to add both `result-item stat-item`, so only its padding and hover
-    // differed.
-    expect(list.querySelectorAll('.result-item')).toHaveLength(0);
-    // The collapse toggle is a control, not a value. Do not count it as a metric row.
-    for (const row of list.querySelectorAll('.stat-item:not(.stat-more)')) {
-      expect(row.querySelector('.stat-label')).not.toBeNull();
-      // Group headers have no value; the distance matrix uses them to write an origin once.
-      if (!row.classList.contains('is-heading')) {
-        expect(row.querySelector('.stat-value')).not.toBeNull();
+      expect(list.querySelectorAll('.stat-item').length).toBeGreaterThan(0);
+      // Reverse geocoding used to add both `result-item stat-item`, so only its padding and hover
+      // differed.
+      expect(list.querySelectorAll('.result-item')).toHaveLength(0);
+      // The collapse toggle is a control, not a value. Do not count it as a metric row.
+      for (const row of list.querySelectorAll('.stat-item:not(.stat-more)')) {
+        expect(row.querySelector('.stat-label')).not.toBeNull();
+        // Group headers have no value; the distance matrix uses them to write an origin once.
+        if (!row.classList.contains('is-heading')) {
+          expect(row.querySelector('.stat-value')).not.toBeNull();
+        }
       }
-    }
-  });
+    },
+  );
 });
 
-describe('목록 배지는 지도 마커와 같은 그림을 쓴다', () => {
-  it('검색 결과의 배지 그림이 장소 핀 그림과 글자까지 같다', () => {
+describe('list badges use the same image as map markers', () => {
+  it('the search result badge image matches the place pin image character for character', () => {
     const { inavi, map } = createFakeInavi();
 
     const list = listOf(renderSearch(inavi, map, PIN_RESULTS[0]!.payload).listHtml);
@@ -283,7 +286,7 @@ describe('목록 배지는 지도 마커와 같은 그림을 쓴다', () => {
     expect(style).toContain(`color:${PIN_COLORS.place}`);
   });
 
-  it('그림이 사는 칸(viewBox)은 32×44 그대로고 화면 크기만 줄인다', () => {
+  it('the image viewBox stays 32×44 and only the display size shrinks', () => {
     // The teardrop path is drawn in 32×44 coordinates. Shrinking `viewBox` too **crops it to the
     // top-left instead of scaling it down**; map pins and list badges broke together.
     const svg = decodeURIComponent(pinSvgDataUri(PIN_COLORS.place).split(',')[1] ?? '');
@@ -293,7 +296,7 @@ describe('목록 배지는 지도 마커와 같은 그림을 쓴다', () => {
     expect(svg).not.toContain('width="32" height="44"');
   });
 
-  it('그림 주소에 생따옴표가 없다 — 있으면 CSS가 값을 통째로 버린다', () => {
+  it('the image URL has no raw quotes — with them, CSS discards the whole value', () => {
     // `encodeURIComponent` does not encode single quotes. Single-quoted SVG attributes are
     // ignored inside an unquoted `url(...)`, and the badge image vanishes.
     const uri = pinSvgDataUri(PIN_COLORS.place);
@@ -302,7 +305,7 @@ describe('목록 배지는 지도 마커와 같은 그림을 쓴다', () => {
   });
 });
 
-describe('핀을 세우는 결과는 모두 같은 정보창을 띄운다', () => {
+describe('every result that sets pins opens the same info window', () => {
   it.each([...PIN_RESULTS, ...STAT_RESULTS])('$name', ({ name, render, payload }) => {
     const { inavi, map, markers, infoWindowContents, clusterHandlers } = createFakeInavi();
 
@@ -328,7 +331,7 @@ describe('핀을 세우는 결과는 모두 같은 정보창을 띄운다', () =
   });
 });
 
-describe('영역 검색 잠금은 "어느 도구에서 온 결과인가"로 정한다', () => {
+describe('the area search lock is decided by "which tool the result came from"', () => {
   beforeEach(() => {
     document.documentElement.className = '';
     document.body.className = '';
@@ -348,13 +351,13 @@ describe('영역 검색 잠금은 "어느 도구에서 온 결과인가"로 정�
     await renderInto({ data }, { kind });
   };
 
-  it('통합 검색 결과에서는 열려 있다', async () => {
+  it('is enabled for integrated search results', async () => {
     await show('search', { poi: [{ name1: '판교역', dpx: '127.111', dpy: '37.395' }] });
 
     expect(areaSearchBlockReason()).toBeUndefined();
   });
 
-  it('주변 분류 검색에는 물려받을 검색어가 없어 막는다', async () => {
+  it('is blocked for nearby category search, which has no query to inherit', async () => {
     // Same result shape as unified search, so it shares the renderer. Still, it is a different
     // tool that searches by category code.
     await show('nearby', { poi: [{ name1: '주유소', dpx: '127.111', dpy: '37.395' }] });
@@ -362,7 +365,7 @@ describe('영역 검색 잠금은 "어느 도구에서 온 결과인가"로 정�
     expect(areaSearchBlockReason()).toBeTruthy();
   });
 
-  it('행정구역 경계 조회도 막는다 — 입력의 `query`는 찾을 말이 아니라 구역 이름이다', async () => {
+  it('is also blocked for administrative boundary lookup — the input `query` is a district name, not a search term', async () => {
     // Deciding by tool argument field names broke here. A boundary lookup's `query` is
     // "성남시 분당구", and passing it to place search as is returns `100 Result Not Found`.
     setLastToolArguments({ query: '성남시 분당구', level: 'sigungu' });
@@ -371,7 +374,7 @@ describe('영역 검색 잠금은 "어느 도구에서 온 결과인가"로 정�
     expect(areaSearchBlockReason()).toBeTruthy();
   });
 
-  it('쪽 넘기기는 결과를 만든 검색 도구를 다시 부른다 — 장소 목록이 아니면 없다', () => {
+  it('paging calls the search tool that produced the result again — absent unless the result is a place list', () => {
     expect(searchToolOf({ kind: 'search' })).toBe('search_places');
     expect(searchToolOf({ kind: 'nearby' })).toBe('search_nearby_category');
     expect(searchToolOf({ kind: 'geocode' })).toBe('geocode_address');
@@ -380,7 +383,7 @@ describe('영역 검색 잠금은 "어느 도구에서 온 결과인가"로 정�
     expect(searchToolOf({ kind: 'route' })).toBeUndefined();
   });
 
-  it('경로 탐색 결과에서도 막는다', async () => {
+  it('is also blocked for route results', async () => {
     await show('route', { paths: [] });
 
     expect(areaSearchBlockReason()).toBeTruthy();

@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 describe('loadInaviSdk', () => {
-  it('전역 콜백 이름은 반드시 initMap이어야 한다', async () => {
+  it('the global callback name must be initMap', async () => {
     // The loader endpoint ignores ?callback= and hardcodes "callback":"initMap" in its response.
     // Registering another name leaves the SDK unable to find window.initMap, and it silently
     // stalls (the Promise chain has no catch).
@@ -44,7 +44,7 @@ describe('loadInaviSdk', () => {
     expect(script?.src).toContain('callback=initMap');
   });
 
-  it('서버에서 받은 설정으로 앱키 경로를 포함한 로더 URL을 만든다', async () => {
+  it('builds the loader URL including the app key path from server-provided config', async () => {
     const { script } = await freshLoader();
 
     expect(script?.src).toContain(`/appkeys/${TEST_CONFIG.appkey}/maps?callback=`);
@@ -52,13 +52,13 @@ describe('loadInaviSdk', () => {
   });
 
   // It must match the REST calls so access logs group them under one name.
-  it('로더 URL에 호출 출처 client=api-mcp를 붙인다', async () => {
+  it('appends the caller origin client=api-mcp to the loader URL', async () => {
     const { script } = await freshLoader();
 
     expect(new URL(script?.src ?? '').searchParams.get('client')).toBe('api-mcp');
   });
 
-  it('설정 조회가 실패하면 스크립트를 주입하지 않고 그 이유를 알린다', async () => {
+  it('does not inject the script and reports why when the config fetch fails', async () => {
     vi.resetModules();
     const { loadInaviSdk } = await import('../../ui/src/map/inavi-loader');
 
@@ -69,8 +69,8 @@ describe('loadInaviSdk', () => {
   });
 });
 
-describe('loadInaviSdk 콜백', () => {
-  it('콜백이 실행되면 window.inavi로 resolve하고 전역을 정리한다', async () => {
+describe('loadInaviSdk callback', () => {
+  it('resolves with window.inavi and cleans up the global when the callback runs', async () => {
     vi.resetModules();
     const { loadInaviSdk } = await import('../../ui/src/map/inavi-loader');
     const sdk = { maps: {} };

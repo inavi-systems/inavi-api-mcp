@@ -56,7 +56,7 @@ export function toDataEnvelope(raw: unknown, shape: EnvelopeShape): DataEnvelope
   };
 
   return {
-    header: header ?? { isSuccessful: false, resultCode: -1, resultMessage: '헤더 없음' },
+    header: header ?? { isSuccessful: false, resultCode: -1, resultMessage: 'No header' },
     data: dropResult(readBody(rest, shape)),
   };
 }

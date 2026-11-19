@@ -30,7 +30,7 @@ describe('startRoutePicker', () => {
     return { ...fake, picker: started, onReady };
   }
 
-  it('목록에서 두 곳을 고르면 문장을 만들되 **보내지는 않는다**', () => {
+  it('builds a message when two places are picked from the list but **does not send it**', () => {
     const { picker: started, onReady, markers } = picker();
 
     started.add({ name: '판교역', position: [127.110862, 37.394834] });
@@ -48,7 +48,7 @@ describe('startRoutePicker', () => {
     expect(markers.every((marker) => marker.attachedToMap)).toBe(true);
   });
 
-  it('다시 고르기를 하면 핀을 걷고 출발지부터 다시 받는다', () => {
+  it('picking again clears the pins and starts over from the origin', () => {
     const { picker: started, markers, onReady } = picker();
 
     started.add({ name: 'A', position: [127.1, 37.4] });
@@ -60,7 +60,7 @@ describe('startRoutePicker', () => {
     expect(onReady).toHaveBeenCalledTimes(1);
   });
 
-  it('지도 클릭으로도 고를 수 있다', async () => {
+  it('can also pick by clicking the map', async () => {
     const { picker: started, mapHandlers, onReady } = picker();
 
     started.add({ name: '판교역', position: [127.11, 37.39] });
@@ -75,7 +75,7 @@ describe('startRoutePicker', () => {
     );
   });
 
-  it('이름을 못 얻어도 좌표로 고른다', async () => {
+  it('picks by coordinates even when the name cannot be obtained', async () => {
     const fake = createFakeInavi();
     const onReady = vi.fn();
     const started = startRoutePicker(fake.inavi, fake.map, {
@@ -95,7 +95,7 @@ describe('startRoutePicker', () => {
     );
   });
 
-  it('어느 자리를 채웠는지 돌려준다 — 목록 줄에 자국을 남기는 근거다', () => {
+  it('returns which slot was filled — the basis for marking the list row', () => {
     // If the caller tracked the step itself, it would drift from the picker. It gets the filled
     // slots directly.
     const { picker: started } = picker();
@@ -106,7 +106,7 @@ describe('startRoutePicker', () => {
     expect(started.add({ name: 'C', position: [127.3, 37.6] })).toBeUndefined();
   });
 
-  it('핀은 고른 줄의 번호 핀 자리에 세우고, 경로에는 진입로 좌표를 넘긴다', () => {
+  it('sets the pin at the numbered pin spot of the picked row and passes the entrance coordinates to the route', () => {
     // A POI has separate display (building center) and entrance coordinates. An S at the
     // entrance sits on a road about 100 m away, and users wonder "is that what I picked?"
     const { picker: started, markers, onReady } = picker();
@@ -128,7 +128,7 @@ describe('startRoutePicker', () => {
     );
   });
 
-  it('진입로가 같은 두 장소는 고를 수 없다', () => {
+  it('cannot pick two places with the same entrance', () => {
     // 판교역 (KTX) and 판교역 (Gyeonggang Line) share `rpx/rpy`. Sent as is, origin and
     // destination match and routing fails.
     const fake = createFakeInavi();
@@ -155,7 +155,7 @@ describe('startRoutePicker', () => {
     expect(onReady).toHaveBeenCalledTimes(1);
   });
 
-  it('지금 고르는 것이 출발지인지 도착지인지 알려 준다', () => {
+  it('tells whether the origin or the destination is being picked', () => {
     // This is what list items use to show "출발지로"/"도착지로" (set as origin/destination).
     const fake = createFakeInavi();
     const onStep = vi.fn();
@@ -172,7 +172,7 @@ describe('startRoutePicker', () => {
     expect(onStep).toHaveBeenLastCalledWith('end');
   });
 
-  it('확인을 기다리는 동안에는 지도 클릭을 받지 않는다', async () => {
+  it('ignores map clicks while waiting for confirmation', async () => {
     // The handler is still attached, since `다시 고르기` (pick again) must be able to return.
     // Even so, a third point must not slip in.
     const { picker: started, mapHandlers, markers } = picker();
@@ -185,7 +185,7 @@ describe('startRoutePicker', () => {
     expect(markers).toHaveLength(2);
   });
 
-  it('그만두면 핀을 걷고 핸들러를 뗀다', () => {
+  it('cancelling clears the pins and removes the handler', () => {
     const { picker: started, mapHandlers, markers } = picker();
 
     started.add({ name: 'A', position: [127.1, 37.4] });
@@ -196,7 +196,7 @@ describe('startRoutePicker', () => {
     expect(markers.every((marker) => !marker.attachedToMap)).toBe(true);
   });
 
-  it('그만두면 문장을 만들지 않는다', () => {
+  it('cancelling builds no message', () => {
     const { picker: started, mapHandlers, onReady } = picker();
 
     started.add({ name: 'A', position: [127.1, 37.4] });

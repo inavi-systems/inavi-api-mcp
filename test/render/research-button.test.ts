@@ -55,7 +55,7 @@ const visible = () => button()?.classList.contains('is-visible') ?? false;
 const settled = () => vi.advanceTimersByTime(1000);
 
 describe('mountResearchButton', () => {
-  it('지도를 움직이기 전에는 보이지 않는다', () => {
+  it('is hidden before the map is moved', () => {
     // Always showing it would suggest searching again right after getting results.
     const { map } = createFakeInavi();
     mountResearchButton(host, map, { onClick: vi.fn() });
@@ -64,7 +64,7 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(false);
   });
 
-  it('그리면서 화면을 맞추는 움직임은 세지 않는다', () => {
+  it('does not count movements that fit the view while drawing', () => {
     // A button appearing with the results says "search again for what you just found".
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
@@ -74,7 +74,7 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(false);
   });
 
-  it('화면이 처음 자리에서 밀리면 뜬다', () => {
+  it('appears when the view shifts from its initial position', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
     settled();
@@ -84,7 +84,7 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(true);
   });
 
-  it('손이 떨린 정도로는 뜨지 않는다', () => {
+  it('does not appear for a slight hand jitter', () => {
     // Showing it for a 1–2px shift would make it flicker.
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
@@ -95,7 +95,7 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(false);
   });
 
-  it('훨씬 넓게 보면 뜬다 — 찾지 않은 데가 화면의 대부분이다', () => {
+  it('appears when zoomed out much wider — most of the view is unsearched', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
     settled();
@@ -105,7 +105,7 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(true);
   });
 
-  it('되돌아오면 다시 숨는다', () => {
+  it('hides again when moved back', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
     settled();
@@ -116,7 +116,7 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(false);
   });
 
-  it('누르면 다시 찾고 스스로 숨는다', () => {
+  it('pressing it searches again and hides itself', () => {
     // Do not suggest searching the same spot again.
     const fake = createFakeInavi();
     const onClick = vi.fn();
@@ -130,7 +130,7 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(false);
   });
 
-  it('걷으면 버튼도 핸들러도 남지 않는다', () => {
+  it('leaves neither the button nor the handlers after removal', () => {
     // Replaced whenever the map is recreated. A leftover would search the old map's area.
     const fake = createFakeInavi();
     const mounted = mountResearchButton(host, fake.map, { onClick: vi.fn() });
@@ -141,7 +141,7 @@ describe('mountResearchButton', () => {
     expect(fake.moveHandlers.size).toBe(0);
   });
 
-  it('두 번 얹어도 버튼은 하나다', () => {
+  it('mounting twice still yields one button', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
     mountResearchButton(host, fake.map, { onClick: vi.fn() });

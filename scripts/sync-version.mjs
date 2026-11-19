@@ -9,4 +9,4 @@ server.version = version;
 for (const pkg of server.packages ?? []) pkg.version = version;
 
 writeFileSync('server.json', `${JSON.stringify(server, null, 2)}\n`);
-process.stderr.write(`server.json 버전을 ${version}으로 맞췄다\n`);
+process.stderr.write(`server.json version set to ${version}\n`);
