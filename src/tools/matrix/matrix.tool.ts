@@ -18,10 +18,11 @@ import {
 } from '@/tools/common/schema/waypoint-place.input.schema';
 
 /**
- * 지점 하나. `points`와 `dests` 두 자리에 각각 새로 만든다.
+ * A single point. A new one is built for each of `points` and `dests`.
  *
- * 같은 인스턴스를 쓰면 변환이 뒤쪽을 `$ref: "#/properties/points/items"`로 가리키는데,
- * 내부 포인터를 풀지 않는 클라이언트에게는 그 자리의 스키마가 사라진다.
+ * Using the same instance would make the conversion point to the later one with
+ * `$ref: "#/properties/points/items"`, and for clients that do not resolve internal pointers the
+ * schema at that place disappears.
  */
 function point(role: string) {
   return z.object({
@@ -51,7 +52,7 @@ const inputSchema = {
     .optional()
     .default(false)
     .describe('Whether to apply live traffic (default false)'),
-  // 이름을 find_route와 맞춘다. 원본은 weight·height라 무엇의 무게인지 드러나지 않는다.
+  // Names aligned with find_route. The originals, weight/height, do not say what they measure.
   carWeight: z
     .number()
     .int()
@@ -72,7 +73,7 @@ const inputSchema = {
     ),
 };
 
-/** RDM 본문. 유일하게 원본에 본문 래퍼 키가 없어 서버가 `data`로 감싼다. */
+/** RDM body. The only original with no body wrapper key, so the server wraps it in `data`. */
 const matrixDataSchema = openObject({
   mode: opt.str('Travel mode'),
   origins: z
@@ -89,7 +90,7 @@ const matrixDataSchema = openObject({
         elements: z
           .array(
             openObject({
-              // 원본의 text는 떼어 낸다. value에서 그대로 나오는 중복이다 (drop-duplicates.ts).
+              // The original text is removed; it duplicates value (drop-duplicates.ts).
               distance: openObject({
                 value: opt.num('Distance in metres'),
               }).optional(),
@@ -129,7 +130,7 @@ export function registerGetDistanceMatrixTool(server: McpServer): void {
     async ({ showMap, traffic, carWeight, carHeight, points, dests, ...rest }) => {
       const raw = await matrixClient.getDistanceMatrix({
         ...rest,
-        // 장소 정보는 지도에만 쓴다. API에는 좌표만 넘긴다.
+        // Place info is used only for the map. Only coordinates go to the API.
         points: points.map(({ x, y }) => ({ x, y })),
         dests: dests?.map(({ x, y }) => ({ x, y })),
         traffic: traffic ? 1 : 0,
@@ -137,7 +138,7 @@ export function registerGetDistanceMatrixTool(server: McpServer): void {
         height: carHeight,
       });
 
-      // RDM만 본문 래퍼 키가 없어 없던 껍질을 씌운 뒤, value와 중복인 text를 떼어 낸다.
+      // RDM alone lacks a body wrapper key, so add one, then drop text that duplicates value.
       return toolResult(dropMatrixText(toDataEnvelope(raw, 'wrap')), {
         kind: 'matrix',
         showMap,

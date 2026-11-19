@@ -13,8 +13,9 @@ import { collectWaypointPlaces } from '@/tools/common/schema/waypoint-place.inpu
 import { routeDataSchema } from '@/tools/route/schema/route.output.schema';
 
 /**
- * 성향 하나가 실시간·예측 양쪽에서 모두 유효하다. 그래서 어느 쪽에서도 쓸 수 없는 인자가
- * 생기지 않는다. 이 대응이 성립하지 않는 옵션(최단거리·이륜차 등)은 노출하지 않는다.
+ * Each preference is valid for both real-time and predicted routing, so no argument is unusable
+ * on either side. Options without such a mapping (shortest distance, motorcycles, etc.) are not
+ * exposed.
  */
 const OPTION_MAP = {
   default: { realtime: 'real_traffic', predicted: 'stats' },
@@ -22,7 +23,7 @@ const OPTION_MAP = {
   highway: { realtime: 'highway_priority', predicted: 'stats_highway' },
 } as const;
 
-/** `compareNearby`가 켜졌을 때 받을 시간대 — 기준의 앞뒤 하나씩, 30분 간격. */
+/** Time slots fetched when `compareNearby` is on: one before and one after, 30 minutes apart. */
 const COMPARE_BEFORE = 1;
 const COMPARE_AFTER = 1;
 const COMPARE_INTERVAL_MINUTES = 30;
@@ -65,16 +66,17 @@ export function registerFindRouteTool(server: McpServer): void {
         departAt,
         arriveAt,
         compareNearby,
-        // 장소 정보는 지도에만 쓴다. API에는 좌표만 넘긴다.
+        // Place info is used only for the map. Only coordinates go to the API.
         vias: vias?.map(({ x, y }) => ({ x, y })),
         ...rest,
       });
 
-      // 예측 탐색의 times[] 시각은 ISO 한 줄로 합친다(실시간 탐색에서는 무동작).
-      // `isHighWay`는 실측으로 틀린 값이라 뺀다 (drop-ishighway.ts).
+      // Merge times[] in predicted routing into single ISO strings (no-op for real-time routing).
+      // `isHighWay` is dropped because it was measured to be wrong (drop-ishighway.ts).
       const envelope = dropIsHighWay(mergeRouteTimes(toDataEnvelope(raw, 'unwrap')));
 
-      // 좌표 배열은 기본으로 응답에서 빼고 _meta로 템플릿에만 보낸다 (split-coords.ts).
+      // Coordinate arrays are removed from the response by default and sent only to the template
+      // via _meta (split-coords.ts).
       const { body, coords } = includeCoords
         ? { body: envelope, coords: undefined }
         : splitPathCoords(envelope);
@@ -106,19 +108,20 @@ interface RouteCallInput {
 }
 
 /**
- * 시각 인자 유무로 실시간과 예측을 갈라 부른다.
+ * Calls real-time or predicted routing depending on whether a time argument is given.
  *
- * ⚠️ `groupByTrafficColor: true`는 **`point_type`의 `V`·`E`를 지운다** (2026-10-12 실측).
- * 끄면 `V1`·`E`가 오지만 구간이 25개 → 85개로 늘어난다. 경유지 핀은 요청 인자에서 끌어오고
- * (`ui/src/host/tool-context.ts`), 출발·도착은 좌표 배열의 첫/마지막으로 잡으므로 켠 채로 둔다.
+ * ⚠️ `groupByTrafficColor: true` **removes `V` and `E` from `point_type`** (measured 2026-10-12).
+ * Turning it off brings `V1` and `E` back but grows segments from 25 to 85. Via pins come from
+ * the request arguments (`ui/src/host/tool-context.ts`), and origin/destination are taken from
+ * the first/last coordinates, so it stays on.
  *
- * `groupByTrafficColor`는 인자로 두지 않고 항상 켠다. 템플릿의 교통 색상 폴리라인에 필요한
- * 값이라, 모델이 끌 수 있게 두면 지도가 단색이 된다.
+ * `groupByTrafficColor` is not an argument and is always on. The template's traffic-colored
+ * polyline needs it, and letting the model turn it off would make the map a single color.
  */
 async function callRouteApi(input: RouteCallInput) {
   const { option, departAt, arriveAt, compareNearby, ...rest } = input;
 
-  // 조합 제약은 런타임에서 본다.
+  // Argument combination constraints are checked at runtime.
   if (departAt && arriveAt) {
     throw new Error(
       'departAt and arriveAt cannot be used together. Pass departAt alone to route from a ' +

@@ -5,19 +5,19 @@ import { appKeyContext } from '@/context/app-key.context';
 import { mapConfigOutputSchema } from '@/tools/app/schema/map-config.output.schema';
 
 /**
- * 템플릿 전용 도구.
+ * Template-only tool.
  *
- * `visibility: ["app"]`이면 호스트가 모델의 도구 목록에서 걸러 낸다. 템플릿만
- * `app.callServerTool()`로 부를 수 있다.
+ * With `visibility: ["app"]`, the host filters it out of the model's tool list. Only the template
+ * can call it via `app.callServerTool()`.
  *
- * 이 도구를 두는 이유는 두 가지다.
- * 1. 앱키가 템플릿 HTML에 남지 않게 한다. `resources/read` 때 키를 치환해 내려주면
- *    리소스를 읽는 누구에게나 키가 그대로 보인다.
- * 2. 템플릿이 서버 도구를 부르는 통로를 연다. 화면 영역 재검색·클릭 지점 주소 조회 같은
- *    동작을 모델을 거치지 않고 처리하려면 이 통로가 필요하다.
+ * This tool exists for two reasons.
+ * 1. Keeps the app key out of the template HTML. If the key were substituted in on
+ *    `resources/read`, anyone reading the resource would see it.
+ * 2. Opens a channel for the template to call server tools. Actions such as re-searching the
+ *    visible area or looking up the address of a clicked point need it to bypass the model.
  *
- * 키를 브라우저 메모리에서까지 없앨 수는 없다 — SDK가 요청에 실어야 한다.
- * 목표는 **템플릿 코드와 대화 기록에 남지 않는 것**이다.
+ * The key cannot be removed from browser memory too, since the SDK must send it with requests.
+ * The goal is that it **does not stay in template code or conversation history**.
  */
 export function registerGetMapConfigTool(server: McpServer): void {
   registerAppTool(
@@ -44,7 +44,7 @@ export function registerGetMapConfigTool(server: McpServer): void {
         appkey: appKeyContext.current(),
       };
       return {
-        // structuredContent를 걸러 내는 호스트를 대비해 content에도 같은 값을 담는다.
+        // Also put the same value in content, for hosts that filter out structuredContent.
         content: [{ type: 'text', text: JSON.stringify(mapConfig) }],
         structuredContent: mapConfig,
       };

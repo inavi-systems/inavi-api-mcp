@@ -47,7 +47,7 @@ const inputSchema = {
 
 const LEVEL_MODE = { sido: 1, sigungu: 2, eupmyeondong: 3, ri: 4 } as const;
 
-/** 공간 검색 본문. `polygonlist`는 스펙 선언과 달리 배열이다 (실측). */
+/** Spatial search body. `polygonlist` is an array, unlike the spec's declaration (verified). */
 const boundaryDataSchema = openObject({
   count: opt.num('Number of districts found'),
   polygondata: z
@@ -95,7 +95,8 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
       const raw = await spatialClient.getAdminBoundary({ query, mode: LEVEL_MODE[level] });
       const envelope = toDataEnvelope(raw, 'rename');
 
-      // 경계 좌표는 읍면동 하나에도 수백 개다. 기본은 응답에서 빼고 _meta로 템플릿에만 보낸다.
+      // Boundaries have hundreds of coordinates even for one neighborhood. By default they are
+      // removed from the response and sent only to the template via _meta.
       const { body, coords } = includeCoords
         ? { body: envelope, coords: undefined }
         : splitPolygonCoords(envelope);

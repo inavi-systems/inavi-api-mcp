@@ -2,8 +2,8 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 import { fromProjectRoot } from '@/utils/paths';
 
-// stdout은 JSON-RPC 전용이다. dotenv가 무엇이든 출력하면 호스트의 메시지 파싱이 깨지므로
-// 로드하는 동안만 stdout 쓰기를 봉인한다.
+// stdout is reserved for JSON-RPC. If dotenv prints anything, the host's message parsing breaks,
+// so stdout writes are sealed while it loads.
 const originalWrite = process.stdout.write.bind(process.stdout);
 process.stdout.write = (() => true) as typeof process.stdout.write;
 dotenv.config({ path: fromProjectRoot('.env'), quiet: true });
@@ -16,8 +16,8 @@ process.stdout.write = originalWrite;
  */
 const envSchema = z.object({
   /**
-   * **개발 서버 시험용이다. 사용자 문서(README·.env.example)에 적지 않는다.**
-   * 앱키 말고는 사용자가 바꿀 값이 없다.
+   * **For testing against another endpoint only. Not documented in user docs (README,
+   * .env.example).** Apart from the app key, there is nothing for users to change.
    */
   INAVI_DOMAIN: z
     .string()
@@ -51,9 +51,10 @@ function parseEnv<Schema extends z.ZodTypeAny>(
 const env = parseEnv(envSchema, process.env, 'common');
 
 /**
- * **환경 변수로 열지 않는다.** CDN은 지도 템플릿의 통신 허용 목록(CSP)에 그대로 들어가므로
- * 바뀌면 지도가 빈 화면이 되거나 엉뚱한 출처를 허용하게 된다. 타임아웃도 사용자가 고를 값이
- * 아니다. 바꿀 일이 생기면 여기서 고치고 새 버전으로 낸다.
+ * **Not exposed as environment variables.** The CDN goes straight into the map template's
+ * connection allowlist (CSP), so changing it would leave the map blank or allow the wrong origin.
+ * The timeout is not a user choice either. If either needs to change, fix it here and release a
+ * new version.
  */
 const CDN_DOMAIN = 'https://timbase.inavi.com';
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -66,9 +67,9 @@ export const config = {
     /** API base URL without the API key segment; the key is added per request. */
     baseUrl: `${env.INAVI_DOMAIN}/maps/v3.0`,
     /**
-     * Web SDK의 실제 리소스(JS·CSS·벡터 타일·스프라이트·글리프)가 있는 호스트.
-     * API 도메인은 부트스트랩 로더만 내려주고, 로더가 다시 이 호스트에서 본체를 받아 온다.
-     * 뷰의 CSP에 반드시 포함돼야 하며, 빠지면 지도가 빈 화면으로 뜬다.
+     * Host serving the Web SDK's actual resources (JS, CSS, vector tiles, sprites, glyphs).
+     * The API domain serves only the bootstrap loader, which then fetches the SDK from this host.
+     * It must be in the view's CSP; without it the map renders blank.
      */
     cdnDomain: CDN_DOMAIN,
     timeoutMs: REQUEST_TIMEOUT_MS,

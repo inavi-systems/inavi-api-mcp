@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { openObject, opt } from '@/tools/common/schema/inavi-response.schema';
 
 /**
- * 경로를 이루는 구간 하나. 자동차·예측·도보가 같은 구조를 쓴다.
+ * A single segment of a route. Car, predicted and walking share the same structure.
  *
- * 자리마다 새로 만든다 — 한 스키마 안에서 인스턴스를 공유하면 `$ref`가 생긴다.
+ * Built anew for each place: sharing an instance within one schema produces `$ref`.
  */
 function pathShape() {
   return {
@@ -26,7 +26,7 @@ function pathShape() {
   };
 }
 
-/** 자동차 경로 요약. 실시간·예측이 공유한다. */
+/** Car route summary. Shared by real-time and predicted routing. */
 function carRouteShape() {
   return {
     option: opt.str('The routing option actually applied'),
@@ -35,22 +35,22 @@ function carRouteShape() {
     toll_fee: opt.num('Total tolls in KRW'),
     taxiFare: opt.num('Estimated taxi fare. Present only when useTaxifare was set'),
     totalTaxiFare: opt.str('Estimated taxi fare as a string, for example "6500,11500"'),
-    // `isHighWay`는 선언하지 않는다. API가 돌려주지만 서버가 떼어 낸다 - 고속도로를 14km
-    // 달리고 통행료를 내는 경로에도 false로 왔다 (실측 2회, drop-ishighway.ts).
-    // 고속도로 주행 여부는 `paths[].road_code`에 1이 있는지로 본다.
+    // `isHighWay` is not declared. The API returns it but the server removes it: it came back
+    // false even for a route that drove 14 km on a highway and paid a toll (measured twice,
+    // drop-ishighway.ts). Whether a highway is used is judged by `1` in `paths[].road_code`.
     paths: z.array(openObject(pathShape())).optional().describe('Route segments'),
   };
 }
 
 /**
- * 자동차 경로 본문.
+ * Car route body.
  *
- * `times[]`는 시각을 지정했을 때만 온다. 원본은 `start_time`·`end_time`을 연·월·일·시·분
- * 다섯 숫자로 나눠 보내는데, 서버가 입력과 같은 ISO 한 줄로 합쳐 `departAt`·`arriveAt`으로
- * 돌려준다 (`src/tools/route/kst-time.ts`).
+ * `times[]` comes only when a time is given. The original splits `start_time`/`end_time` into
+ * five numbers (year/month/day/hour/minute); the server merges them into one ISO string like the
+ * input and returns `departAt`/`arriveAt` (`src/tools/route/kst-time.ts`).
  *
- * ⚠️ 원본 필드 이름은 **`start_time`·`end_time`**이다. 스펙은 `startTime`·`endTime`으로
- * 선언하지만 실제와 다르다 (실측).
+ * ⚠️ The original field names are **`start_time` and `end_time`**. The spec declares
+ * `startTime`/`endTime`, but the actual response differs (verified).
  */
 export const routeDataSchema = openObject({
   ...carRouteShape(),
@@ -68,10 +68,10 @@ export const routeDataSchema = openObject({
 }).describe('Driving route');
 
 /**
- * 도보/PM 경로 본문.
+ * Walking/PM route body.
  *
- * `facility_type`·`gate_type`으로 접근성 안내가 가능하다 — 자동차 경로에 없는 값이다.
- * `traffic_color`는 오긴 하지만 전 구간이 같은 값이라 사실상 단색이다.
+ * `facility_type` and `gate_type` allow accessibility guidance; car routes lack these values.
+ * `traffic_color` is present, but it is the same for every segment, so effectively one color.
  */
 export const walkingRouteDataSchema = openObject({
   option: opt.str('The routing option actually applied, returned by name'),
@@ -101,7 +101,7 @@ export const walkingRouteDataSchema = openObject({
     .describe('Route segments'),
 }).describe('Walking or micromobility route');
 
-/** TSP 본문. 좌표가 없어 매우 가볍다. */
+/** TSP body. Very light since it has no coordinates. */
 export const optimizeDataSchema = openObject({
   distance: opt.num('Total distance of the optimised tour in metres'),
   spend_time: opt.num('Total duration of the optimised tour in seconds'),

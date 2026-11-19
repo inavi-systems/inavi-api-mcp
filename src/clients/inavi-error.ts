@@ -1,28 +1,28 @@
 /**
- * iNavi 실패 응답에 **행동 힌트**를 붙인다.
+ * Attaches an **action hint** to iNavi failure responses.
  *
- * 원문(`300 - Authentication Failed`)만 올리면 모델이 할 수 있는 게 없다. 원문은 그대로 두고
- * "이제 무엇을 하라"를 한 문장 덧붙인다. 갈래는 넷이면 충분하다.
+ * The raw message alone (`300 - Authentication Failed`) leaves the model with nothing to do. Keep
+ * the original and append one sentence saying what to do next. Four branches are enough.
  *
- * 힌트는 **모델이 읽는 문자열이라 영문으로 쓴다** — 한국어는 토큰 단가가 2~3배다.
+ * Hints are **read by the model, so they are written in English**; Korean costs 2-3x the tokens.
  *
- * 에러 코드를 전부 문장으로 옮기지는 않는다. 코드 표는 형제 서버의 `get_api_spec`으로 조회할 수
- * 있고, 우리가 쓰는 카테고리는 6종이다(장소/지오코딩/공간/탐색/최적화/매트릭스).
- * 여기 적은 것은 **대화에서 실제로 마주칠 만한 것들**이다.
+ * Not every error code is turned into a sentence. The full code table is documented separately,
+ * and we use six categories (search/geocoding/spatial/route/optimize/matrix). What is listed here
+ * are **the ones likely to come up in a conversation**.
  *
- * 힌트는 모델 전용이다. 템플릿은 이 문자열을 화면에 띄우지 않고 결과 코드로 문구를 고른다
- * (`ui/src/host/error-text.ts`).
+ * Hints are for the model only. The template does not show this string; it picks its wording from
+ * the result code (`ui/src/host/error-text.ts`).
  */
 
-/** 실패를 만났을 때 모델이 취할 행동. */
+/** What the model should do when it hits a failure. */
 export type INaviErrorKind =
-  /** 일시적 실패. 같은 인자로 한 번 더 부를 만하다. */
+  /** Transient failure. Worth one more call with the same arguments. */
   | 'retryable'
-  /** 인자가 잘못됐다. 고쳐서 다시 부른다. */
+  /** Invalid arguments. Fix them and call again. */
   | 'bad-argument'
-  /** 서버·권한 문제. 재시도가 무의미하니 사용자에게 알린다. */
+  /** Server or permission problem. Retrying is pointless; tell the user. */
   | 'tell-user'
-  /** 호출 한도 소진. 재시도해도 소용없고 사용자에게 알려야 한다. */
+  /** Call quota exhausted. Retrying will not help; the user must be told. */
   | 'quota';
 
 interface ErrorAdvice {
@@ -34,7 +34,7 @@ const RETRY = (hint: string): ErrorAdvice => ({ kind: 'retryable', hint });
 const ARG = (hint: string): ErrorAdvice => ({ kind: 'bad-argument', hint });
 const TELL = (hint: string): ErrorAdvice => ({ kind: 'tell-user', hint });
 
-/** 코드별 힌트. 없는 코드는 아래 기본 갈래로 떨어진다. */
+/** Per-code hints. Codes not listed fall through to the default branches below. */
 const ADVICE: Record<number, ErrorAdvice> = {
   100: ARG('Nothing matched. Broaden the search or try different wording, then call again.'),
   101: ARG(
@@ -101,12 +101,13 @@ const ADVICE: Record<number, ErrorAdvice> = {
   691: RETRY('Routing timed out. Reduce the number of points and try again.'),
 };
 
-/** 코드에 맞는 갈래와 힌트를 고른다. 표에 없으면 코드 대역으로 판단한다. */
+/** Picks the branch and hint for a code. Codes not in the table are judged by code range. */
 export function adviseError(resultCode: number): ErrorAdvice {
   const known = ADVICE[resultCode];
   if (known) return known;
 
-  // 탐색·최적화·매트릭스의 세부 실패는 종류가 많지만 모델이 할 일은 같다.
+  // Route, optimize and matrix have many detailed failure kinds, but the model's action is the
+  // same.
   if (resultCode >= 500) {
     return ARG(
       'Routing failed. Check the origin, destination and waypoint coordinates, then call again.',

@@ -3,11 +3,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * 프로젝트 루트를 찾는다.
+ * Finds the project root.
  *
- * ESM에는 `__dirname`이 없고, 이 파일의 `import.meta.url`은 실행 형태에 따라 달라진다.
- * (tsx 개발 실행 → `src/utils/`, tsup 번들 실행 → `dist/`)
- * 따라서 고정 상대경로 대신 `package.json`이 나올 때까지 위로 올라간다.
+ * ESM has no `__dirname`, and this file's `import.meta.url` depends on how it runs
+ * (tsx in development: `src/utils/`; tsup bundle: `dist/`).
+ * So instead of a fixed relative path, walk up until a `package.json` is found.
  */
 function findProjectRoot(): string {
   let current = dirname(fileURLToPath(import.meta.url));
@@ -26,7 +26,7 @@ function findProjectRoot(): string {
 
 export const PROJECT_ROOT = findProjectRoot();
 
-/** 프로젝트 루트 기준 경로를 절대경로로 만든다. */
+/** Resolves a path relative to the project root into an absolute path. */
 export function fromProjectRoot(...segments: string[]): string {
   return resolve(PROJECT_ROOT, ...segments);
 }

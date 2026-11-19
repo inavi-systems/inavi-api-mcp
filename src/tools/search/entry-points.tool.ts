@@ -55,7 +55,7 @@ export function registerFindEntryPointsTool(server: McpServer): void {
         type: kind ? KIND_OPTION[kind] : undefined,
       });
 
-      // 최적 지점 검색만 원본 본문 키가 이미 `data`라 옮길 것이 없다.
+      // Only optimal position search already has `data` as the original body key; nothing to move.
       return toolResult(toDataEnvelope(raw, 'asIs'), { kind: 'entry-points', showMap });
     },
   );

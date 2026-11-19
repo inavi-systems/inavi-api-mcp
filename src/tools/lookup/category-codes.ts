@@ -1,16 +1,17 @@
 import table from '@/tools/lookup/data/category-codes.json';
 
 /**
- * iNavi 분류(카테고리) 코드 표. 번들에 포함해 **API를 부르지 않고** 찾는다.
+ * iNavi category code table. Bundled so lookups happen **without calling the API**.
  *
- * 표가 1,045행이라 리소스로 통째 내려주면 컨텍스트가 폭발한다. 검색형 도구가 유일한 답이다.
- * 코드는 6자리 계층이다 — 앞 2자리가 대분류, 4자리가 중분류, 6자리가 소분류.
- * `path`에 상위 이름을 함께 담은 것은 "별관"·"기타" 같은 하위 이름이 홀로는 뜻이 없어서다.
+ * The table has 1,045 rows; shipping it whole as a resource would blow up the context. A search
+ * tool is the only answer. Codes form a 6-digit hierarchy: the first 2 digits are the major
+ * class, 4 digits the middle class, 6 digits the minor class. `path` includes parent names
+ * because child names like "annex" or "other" mean nothing on their own.
  */
 export interface CategoryCode {
   code: string;
   name: string;
-  /** 상위 분류를 이은 경로. 예: "쇼핑/편의 > 편의점 > CU" */
+  /** Path joining the parent categories. e.g. "쇼핑/편의 > 편의점 > CU" (Shopping > Conv. store > CU) */
   path: string;
 }
 
@@ -19,17 +20,17 @@ const CATEGORIES = table as CategoryCode[];
 export const CATEGORY_COUNT = CATEGORIES.length;
 
 /**
- * 이름이나 코드로 분류를 찾는다.
+ * Finds categories by name or code.
  *
- * 정확히 일치 → 앞에서 시작 → 어디든 포함 순으로 앞세운다. 같은 등급 안에서는 **코드가 짧은
- * 계층(대분류)을 먼저** 둔다. "카페"를 찾을 때 `100600 카페`가 `100604 스타벅스DT`보다 위에 와야
- * 쓸모가 있다.
+ * Ranked as exact match, then prefix match, then substring match. Within the same rank,
+ * **shorter codes (higher levels) come first**. When searching "카페" (cafe), `100600 카페` should
+ * rank above `100604 스타벅스DT` to be useful.
  */
 export function findCategoryCodes(query: string, limit: number): CategoryCode[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
 
-  // 코드를 그대로 넣었으면 그 항목만 돌려준다.
+  // If a code was given verbatim, return only that entry.
   if (/^\d{2,6}$/.test(needle)) {
     const byCode = CATEGORIES.filter((entry) => entry.code.startsWith(needle));
     if (byCode.length > 0) return byCode.slice(0, limit);
@@ -43,7 +44,7 @@ export function findCategoryCodes(query: string, limit: number): CategoryCode[] 
       scored.push({ entry, rank });
       continue;
     }
-    // 이름이 안 맞으면 상위 분류 경로에서도 찾아 본다 ("편의점"으로 GS25가 걸리도록).
+    // If the name does not match, also search the parent category path (so "편의점" finds GS25).
     if (entry.path.toLowerCase().includes(needle)) scored.push({ entry, rank: 3 });
   }
 

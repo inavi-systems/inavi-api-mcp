@@ -23,11 +23,11 @@ export const packageJson = JSON.parse(readFileSync(fromProjectRoot('package.json
 };
 
 /**
- * 호스트가 초기화 때 받아 모델 컨텍스트에 넣는 서버 안내문.
+ * Server instructions the host receives at initialization and adds to the model context.
  *
- * Claude Desktop 등 일부 호스트는 자체 지도 도구를 내장하고 있어, 명시적 지시가 없으면
- * 국내 위치 질의에도 그쪽을 먼저 고른다. 도구 설명만으론 뒤집기 어려워 서버 수준에서
- * 선택 기준을 못박는다.
+ * Some hosts, such as Claude Desktop, ship their own map tools and pick those first even for
+ * locations in Korea unless told otherwise. Tool descriptions alone can hardly override that, so
+ * the selection criteria are pinned at the server level.
  */
 const SERVER_INSTRUCTIONS = [
   'This server answers location questions about SOUTH KOREA using the INAVI Maps API, and',
@@ -54,10 +54,10 @@ export function createMcpServer(): McpServer {
 }
 
 function registerAll(server: McpServer): void {
-  // 도구들이 참조하는 UI 리소스를 먼저 등록한다.
+  // Register the UI resource referenced by the tools first.
   registerMapUiResource(server);
 
-  // 장소·주소
+  // Places and addresses
   registerSearchPlacesTool(server);
   registerSearchNearbyCategoryTool(server);
   registerLookupCategoryCodeTool(server);
@@ -66,12 +66,12 @@ function registerAll(server: McpServer): void {
   registerFindEntryPointsTool(server);
   registerGetAdminBoundaryTool(server);
 
-  // 경로
+  // Routes
   registerFindRouteTool(server);
   registerFindWalkingRouteTool(server);
   registerOptimizeWaypointOrderTool(server);
   registerGetDistanceMatrixTool(server);
 
-  // 템플릿만 부를 수 있는 도구 (모델의 도구 목록에는 뜨지 않는다).
+  // Tools callable only by the template (not listed in the model's tool list).
   registerGetMapConfigTool(server);
 }

@@ -1,24 +1,24 @@
 import { inaviHttpClient, type INaviHttpClient } from '@/clients/inavi-http.client';
 import type { INaviRouteResponse } from '@/types/inavi-api.types';
 
-/** 자동차 실시간 탐색 옵션 (`route-normal`). */
+/** Car real-time routing options (`route-normal`). */
 export const REALTIME_ROUTE_OPTIONS = [
   'real_traffic',
   'real_traffic_freeroad',
   'highway_priority',
 ] as const;
 
-/** 자동차 통계 예측 탐색 옵션 (`route-time`). 위 셋과 1:1로 대응한다. */
+/** Car statistical (predicted) routing options (`route-time`). Maps 1:1 to the three above. */
 export const PREDICTED_ROUTE_OPTIONS = ['stats', 'stats_freeroad', 'stats_highway'] as const;
 
-/** 도보/PM 탐색 옵션. 요청은 숫자 문자열인데 응답은 이름 문자열로 온다. */
+/** Walking/PM routing options. Sent as numeric strings, but returned as name strings. */
 export const PEDESTRIAN_ROUTE_OPTIONS = ['0', '1', '2', '3', '4'] as const;
 
 export type RealtimeRouteOption = (typeof REALTIME_ROUTE_OPTIONS)[number];
 export type PredictedRouteOption = (typeof PREDICTED_ROUTE_OPTIONS)[number];
 export type PedestrianRouteOption = (typeof PEDESTRIAN_ROUTE_OPTIONS)[number];
 
-/** 경유지 한 곳. */
+/** A single waypoint. */
 export interface Via {
   x: number;
   y: number;
@@ -26,7 +26,7 @@ export interface Via {
 
 const MAX_VIA_COUNT = 5;
 
-/** `POST /route-normal` 요청 본문. */
+/** `POST /route-normal` request body. */
 export interface FindRouteParams {
   option: RealtimeRouteOption;
   startX: number;
@@ -41,25 +41,25 @@ export interface FindRouteParams {
   useTaxifare?: '0' | '1' | '2' | '3';
 }
 
-/** `POST /route-time` 요청 본문. 실시간 탐색에 시각 인자와 비교 개수가 더해진 모양이다. */
+/** `POST /route-time` request body. Real-time routing plus time arguments and comparison counts. */
 export interface FindPredictedRouteParams extends Omit<FindRouteParams, 'option'> {
   option: PredictedRouteOption;
-  /** 기준 시각의 의미. `start`=출발 시각, `end`=도착 시각. */
+  /** Meaning of the reference time. `start`=departure time, `end`=arrival time. */
   type: 'start' | 'end';
   year: number;
   month: number;
   day: number;
   hour: number;
   minutes: number;
-  /** 기준 시각 이전으로 추가 탐색할 개수. */
+  /** Number of extra searches before the reference time. */
   beforeCount?: number;
-  /** 기준 시각 이후로 추가 탐색할 개수. */
+  /** Number of extra searches after the reference time. */
   afterCount?: number;
-  /** 추가 탐색의 시간 간격(분). */
+  /** Interval between extra searches (minutes). */
   interval?: number;
 }
 
-/** `POST /route-pedestrian` 요청 본문. */
+/** `POST /route-pedestrian` request body. */
 export interface FindPedestrianRouteParams {
   option: PedestrianRouteOption;
   startX: number;
@@ -67,15 +67,15 @@ export interface FindPedestrianRouteParams {
   endX: number;
   endY: number;
   vias?: Via[];
-  /** 0=PM(킥보드·자전거), 1=보행자. */
+  /** 0=PM (kick scooter, bicycle), 1=pedestrian. */
   type?: 0 | 1;
 }
 
-/** 탐색 계열. API마다 메서드 하나로 1:1을 유지한다. */
+/** Routing APIs. Keeps one method per API (1:1). */
 export class RouteClient {
   constructor(private readonly http: INaviHttpClient = inaviHttpClient) {}
 
-  /** 자동차 실시간 경로 탐색. */
+  /** Car real-time routing. */
   async findRoute(params: FindRouteParams): Promise<INaviRouteResponse> {
     const { vias, ...rest } = params;
     return this.http.post<INaviRouteResponse>('/route-normal', {
@@ -86,12 +86,13 @@ export class RouteClient {
   }
 
   /**
-   * 자동차 통계 예측 경로 탐색.
+   * Car statistical (predicted) routing.
    *
-   * ⚠️ 무료 요금제의 일 호출 한도가 30건이다(실시간 탐색 500건). 시각이 필요할 때만 부른다.
+   * ⚠️ The free plan allows only 30 calls per day (real-time routing: 500). Call it only when a
+   * time is needed.
    *
-   * 응답 `route.data.times[]`의 시각 필드는 **`start_time`·`end_time`**이다.
-   * 스펙은 `startTime`·`endTime`으로 선언하지만 실제와 다르다 (실측).
+   * The time fields in response `route.data.times[]` are **`start_time` and `end_time`**.
+   * The spec declares `startTime`/`endTime`, but the actual response differs (verified).
    */
   async findPredictedRoute(params: FindPredictedRouteParams): Promise<INaviRouteResponse> {
     const { vias, ...rest } = params;
@@ -103,10 +104,11 @@ export class RouteClient {
   }
 
   /**
-   * 도보/PM 경로 탐색.
+   * Walking/PM routing.
    *
-   * 경유지는 `via1X` 같은 평평한 키가 아니라 `viaList` 배열로 보낸다.
-   * 응답 `paths[]`에 스펙에 없는 `speed`·`road_code`·`traffic_color`가 함께 온다 (실측).
+   * Waypoints are sent as a `viaList` array, not flat keys like `via1X`.
+   * Response `paths[]` also includes `speed`, `road_code`, and `traffic_color`, which are not in
+   * the spec (verified).
    */
   async findPedestrianRoute(params: FindPedestrianRouteParams): Promise<INaviRouteResponse> {
     const { vias = [], ...rest } = params;
@@ -122,7 +124,7 @@ export class RouteClient {
   }
 }
 
-/** 자동차 계열은 경유지를 `via1X`/`via1Y` … `via5X`/`via5Y` 형태의 평평한 키로 받는다. */
+/** Car APIs take waypoints as flat keys: `via1X`/`via1Y` ... `via5X`/`via5Y`. */
 function flattenVias(vias: Via[] = []): Record<string, number> {
   assertViaCount(vias);
   return Object.fromEntries(
@@ -134,11 +136,11 @@ function flattenVias(vias: Via[] = []): Record<string, number> {
 }
 
 /**
- * 경유지 한도는 자동차·도보 모두 5개로 맞춘다.
+ * The waypoint limit is 5 for both car and walking.
  *
- * 도보 스펙은 `viaList`의 `maxItems`를 100으로 적어 두었으나 API 설명은 "최대 5개"라 서로
- * 모순이다. 실측하지 않고 작은 값을 따른다 — 도보로 경유지 6곳 이상을 지정하는 질의가
- * 현실에 거의 없고, 양쪽을 5로 맞추면 도구 설명도 단순해진다.
+ * The walking spec sets `maxItems` of `viaList` to 100, but the API description says "up to 5",
+ * which contradicts it. Without testing, we follow the smaller value: walking queries with 6+
+ * waypoints are rare in practice, and using 5 for both keeps the tool description simple.
  */
 function assertViaCount(vias: Via[]): void {
   if (vias.length > MAX_VIA_COUNT) {

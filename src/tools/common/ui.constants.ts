@@ -1,7 +1,7 @@
 /**
- * 지도를 쓰는 도구들이 공유하는 단일 지도 뷰의 리소스 URI.
+ * Resource URI of the single map view shared by tools that use the map.
  *
- * 봉투 통일로 본문 최상위 키가 전부 `data`가 되어, 템플릿은 응답의 `_meta.kind`로 무엇을
- * 그릴지 판단한다. 도구마다 별도 리소스를 둘 필요가 없다.
+ * Envelope normalization makes every top-level body key `data`, so the template decides what to
+ * draw from the response's `_meta.kind`. No separate resource per tool is needed.
  */
 export const MAP_UI_URI = 'ui://inavi-maps/map.html';

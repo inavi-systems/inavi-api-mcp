@@ -70,7 +70,7 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async ({ showMap, fix, startX, startY, endX, endY, startPlace, endPlace, vias }) => {
-      // 조합 제약은 런타임에서 본다.
+      // Argument combination constraints are checked at runtime.
       const needsStart = fix === 'start' || fix === 'both';
       const needsEnd = fix === 'end' || fix === 'both';
 
@@ -89,7 +89,7 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
 
       const raw = await optimizeClient.optimizeWaypointOrder({
         routeType: FIX_ROUTE_TYPE[fix],
-        // 장소 정보는 지도에만 쓴다. API에는 좌표만 넘긴다.
+        // Place info is used only for the map. Only coordinates go to the API.
         vias: vias.map(({ x, y }) => ({ x, y })),
         ...(needsStart ? { startX, startY } : {}),
         ...(needsEnd ? { endX, endY } : {}),
@@ -97,7 +97,8 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
 
       const envelope = toDataEnvelope(raw, 'unwrap');
 
-      // 응답은 **방문 순서**로 온다. `index`가 무엇의 번호인지 스펙에 없어 좌표로 맞춘다.
+      // The response comes in **visiting order**. The spec does not say what `index` counts, so
+      // match by coordinates.
       const visited = Array.isArray(envelope.data.optimize)
         ? (envelope.data.optimize as { x?: number; y?: number }[])
         : [];

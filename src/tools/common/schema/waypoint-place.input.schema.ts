@@ -1,21 +1,23 @@
 import { z } from 'zod';
 
 /**
- * 경로의 한 자리(출발·경유·도착)가 **어떤 장소인지**를 받는 입력.
+ * Input describing **which place** a route slot (origin, via, destination) is.
  *
- * 경로 API는 좌표만 받고 좌표만 돌려준다. 그래서 지도의 출발·도착 핀을 눌러도
- * 좌표밖에 보여 줄 것이 없었다 — 사용자가 `티스테이션 걸포점에서 부천소사경찰서까지`라고
- * 물었는데 정보창에는 `127.11, 37.39`가 떴다 (실기 피드백).
+ * Route APIs take and return only coordinates. So tapping the map's origin or destination pin
+ * had nothing but coordinates to show: a user asked for a route between two named places, and
+ * the info window showed `127.11, 37.39`.
  *
- * **이름은 모델이 이미 알고 있다.** 좌표를 얻으려고 `search_places`를 먼저 불렀기 때문이다.
- * 그 값을 그대로 옮겨 적게 해서 템플릿까지 나른다. 호출이 늘지 않고, 대화를 다시 열거나
- * 호스트를 껐다 켠 뒤 경로만 다시 불러도 모델이 기록을 보고 다시 채운다.
+ * **The model already knows the names**, because it called `search_places` first to get the
+ * coordinates. It copies those values over so they reach the template. No extra calls, and even
+ * after reopening the conversation or restarting the host, re-calling only the route lets the
+ * model refill them from history.
  *
- * **응답과는 무관하다** — 입력으로 받아 `_meta`로 템플릿에만 보낸다. iNavi 본문은 그대로다.
+ * **Unrelated to the response**: received as input and sent only to the template via `_meta`.
+ * The iNavi body is unchanged.
  *
- * ⚠️ 자리마다 **새로 불러야 한다.** 같은 zod 인스턴스를 두 자리에 쓰면 변환이 한 자리만
- * 펼치고 나머지를 `$ref`로 가리켜, 내부 포인터를 풀지 않는 클라이언트에게는 그 자리의
- * 스키마가 통째로 사라진다 (CLAUDE.md).
+ * ⚠️ **Call it anew for each slot.** If the same zod instance is used in two slots, the
+ * conversion expands only one and points to the rest with `$ref`; for clients that do not
+ * resolve internal pointers, the schema at that slot disappears entirely (CLAUDE.md).
  */
 export function waypointPlaceInput(role: string) {
   return z
@@ -45,7 +47,7 @@ export function waypointPlaceInput(role: string) {
     );
 }
 
-/** 자리마다 받은 장소. 템플릿으로 가는 `_meta.places`의 모양이기도 하다. */
+/** The place received per slot. Also the shape of `_meta.places` sent to the template. */
 export interface WaypointPlace {
   name: string;
   roadAddress?: string;
@@ -55,21 +57,21 @@ export interface WaypointPlace {
 }
 
 /**
- * 템플릿으로 가는 `_meta.places`. 도구마다 자리의 짜임이 달라 쓰는 칸이 다르다.
+ * `_meta.places` sent to the template. Slot layout differs per tool, so the fields used differ.
  *
- * | 도구 | 쓰는 칸 |
+ * | Tool | Fields used |
  * |---|---|
  * | `find_route` · `find_walking_route` | `start` · `end` · `vias` |
- * | `optimize_waypoint_order` | `points` — **응답 `optimize[]` 순서**에 맞춘다 |
- * | `get_distance_matrix` | `origins` · `destinations` — 요청 순서 그대로다 |
+ * | `optimize_waypoint_order` | `points`, matched to **the response `optimize[]` order** |
+ * | `get_distance_matrix` | `origins` · `destinations`, in request order |
  *
- * 배열은 **자리를 비우더라도 길이를 지킨다**(`null`). 어긋나면 엉뚱한 핀에 이름이 붙는데,
- * 그건 이름이 없는 것보다 나쁘다.
+ * Arrays **keep their length even with empty slots** (`null`). If they drift, names end up on
+ * the wrong pins, which is worse than having no name.
  */
 export interface WaypointPlaces {
   start?: WaypointPlace;
   end?: WaypointPlace;
-  /** 경유지는 **순서를 지켜야** 핀과 맞는다. 모르는 자리는 `null`로 자리를 비워 둔다. */
+  /** Vias must **keep their order** to match the pins. Leave unknown slots as `null`. */
   vias?: (WaypointPlace | null)[];
   points?: (WaypointPlace | null)[];
   origins?: (WaypointPlace | null)[];
@@ -77,8 +79,8 @@ export interface WaypointPlaces {
 }
 
 /**
- * 받은 것을 `_meta`에 실을 모양으로 모은다. **하나도 없으면 `undefined`** —
- * 빈 객체를 실으면 템플릿이 "이름이 있다"로 읽는다.
+ * Collects the received places into the shape carried in `_meta`. **`undefined` if there are
+ * none**: an empty object would make the template read it as "names exist".
  */
 export function collectWaypointPlaces(input: {
   start?: WaypointPlace;
@@ -97,14 +99,14 @@ export function collectWaypointPlaces(input: {
   };
 }
 
-/** 장소를 하나라도 담고 있는 목록만 남긴다. 전부 `null`이면 실을 까닭이 없다. */
+/** Keeps only lists that hold at least one place. If all are `null`, there is no reason to send. */
 function filled(
   places: (WaypointPlace | null)[] | undefined,
 ): (WaypointPlace | null)[] | undefined {
   return places?.some((place) => place !== null) ? places : undefined;
 }
 
-/** 거리 행렬 — 요청 순서가 곧 응답 `origins`·`destinations`의 순서다. */
+/** Distance matrix: request order is the order of response `origins` and `destinations`. */
 export function matrixPlaces(input: {
   points?: { place?: WaypointPlace }[];
   dests?: { place?: WaypointPlace }[];
@@ -117,12 +119,13 @@ export function matrixPlaces(input: {
 }
 
 /**
- * 좌표로 맞춰 **응답 순서에 줄을 세운다.**
+ * Matches by coordinates to **line them up in response order.**
  *
- * 경유지 순서 최적화의 응답은 방문 순서로 오고 `index`가 요청 순서를 가리키는데, 그 번호가
- * 무엇의 번호인지(경유지만인지 출발·도착까지 포함인지)가 스펙에 없다. **잘못 세면 엉뚱한
- * 핀에 이름이 붙으므로** 번호를 믿지 않고 좌표로 맞춘다 — 응답이 돌려주는 좌표는 우리가
- * 방금 보낸 값이라 그대로 들어맞는다.
+ * The waypoint optimization response comes in visiting order with `index` pointing to the
+ * request order, but the spec does not say what that number counts (vias only, or including
+ * origin and destination). **Miscounting would put names on the wrong pins**, so the number is
+ * not trusted and coordinates are matched instead; the coordinates in the response are the very
+ * values we just sent, so they match exactly.
  */
 export function alignPlacesByCoordinate(
   candidates: { x?: number; y?: number; place?: WaypointPlace }[],
@@ -145,7 +148,7 @@ export function alignPlacesByCoordinate(
   );
 }
 
-/** 자릿수가 깎여 돌아올 수 있어 1m 남짓은 같은 자리로 본다. */
+/** Coordinates may come back with fewer digits, so points within about 1 m are the same slot. */
 const SAME_POINT_DEGREES = 0.00001;
 
 function near(a: number, b: number): boolean {

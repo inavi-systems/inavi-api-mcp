@@ -3,10 +3,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 type LogLevel = 'debug' | 'info' | 'warning' | 'error';
 
 /**
- * MCP Logging Notification 로거.
+ * Logger using MCP logging notifications.
  *
- * stdout은 JSON-RPC 전용이므로 절대 `console.log`를 쓰지 않는다.
- * 서버 연결 전(또는 로깅 미지원 호스트)에는 stderr로 폴백한다.
+ * stdout is reserved for JSON-RPC, so never use `console.log`.
+ * Before the server connects (or on hosts without logging support), falls back to stderr.
  */
 class Logger {
   private server: McpServer | undefined;
@@ -30,8 +30,8 @@ class Logger {
 }
 
 /**
- * Error의 `message`/`stack`은 열거 불가능한 속성이라 JSON.stringify하면 `{}`가 된다.
- * 중첩된 Error를 평범한 객체로 펼쳐 준다.
+ * `message`/`stack` on Error are non-enumerable, so JSON.stringify yields `{}`.
+ * Expands nested Errors into plain objects.
  */
 function formatData(data: unknown): unknown {
   if (data instanceof Error) {
