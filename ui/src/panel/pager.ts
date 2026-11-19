@@ -3,32 +3,32 @@ import type { SearchTool, ToolPayload } from '../shared/payload';
 import type { SearchView } from '../render/search';
 
 /**
- * 결과 목록의 쪽 넘기기.
+ * Paging for the result list.
  *
- * iNavi는 한 번에 `reqcount`개만 주고 `startposition`(0부터)으로 다음 쪽을 연다.
- * 모델에게 "더 보여 줘"라고 말하는 것은 같은 질문을 다시 하는 일이지 쪽을 넘기는 일이 아니다.
- * 전체 건수를 고르는 규칙은 `pageTotal`에 있다.
+ * iNavi returns only `reqcount` items at a time and opens the next page via `startposition`
+ * (0-based). Telling the model "show more" re-asks the same question; it does not turn the page.
+ * The rule for picking the total count is in `pageTotal`.
  */
 
 export interface PagerSpec {
-  /** 지금 쪽의 첫 번째 결과 번호(0부터). */
+  /** Index of the first result on this page (0-based). */
   start: number;
-  /** 한 쪽의 크기. */
+  /** Page size. */
   count: number;
-  /** 전체 건수. */
+  /** Total count. */
   total: number;
-  /** 넘길 쪽의 시작 번호로 다시 부른다. */
+  /** Re-calls with the start index of the target page. */
   onMove: (start: number) => void;
 }
 
 /**
- * 쪽을 셀 **전체 건수.** 도구마다 읽는 칸이 다르다.
+ * **Total count** for paging. Each tool reads a different field.
  *
- * - 통합 검색 — 보고 있는 종류의 것(`poitotalcount`·`admtotalcount`). 합친 `totalcount`로
- *   세면 장소만 보는 화면에서 넘길 쪽이 실제보다 많아진다.
- * - **지오코딩 — `totalcount`.** 이름은 같은데 `admtotalcount`가 전체가 아니라 **이번에 받은
- *   건수**다(`남양` 10건 요청 → `admtotalcount: 10`, `totalcount: 17`; 다음 쪽은 7·17, 2026-10-20
- *   실측). 그걸 믿었더니 한 쪽에 다 들어온 것으로 읽혀 쪽 넘김 줄이 뜨지 않았다(실기 피드백).
+ * - Unified search: the kind being viewed (`poitotalcount`, `admtotalcount`). Counting the combined
+ *   `totalcount` would show more pages than exist on a places-only view.
+ * - **Geocoding: `totalcount`.** Same name, but `admtotalcount` is **the count received this
+ *   time**, not the total ("Namyang" asking 10 -> `admtotalcount: 10`, `totalcount: 17`; next page
+ *   7/17, measured 2026-10-20). Trusting it read as one full page, so no pager showed.
  */
 export function pageTotal(
   data: ToolPayload['data'],
@@ -40,10 +40,10 @@ export function pageTotal(
 }
 
 /**
- * 목록 아래 쪽 넘김 줄을 그린다. 넘길 것이 없으면 자리를 비운다.
+ * Draws the pager row under the list. Leaves it empty when there is nothing to page.
  *
- * **한 쪽에 다 들어오면 만들지 않는다** — `← 1–12 / 12건 →`은 알려 주는 것 없이 자리만
- * 차지한다. 검색 결과는 열 건 안쪽인 경우가 흔하다.
+ * **Not built when everything fits on one page**: a `← 1–12 / 12 →` row takes space and tells
+ * nothing. Search results often number under ten.
  */
 export function renderPager(host: HTMLElement, spec?: PagerSpec): void {
   host.innerHTML = '';
@@ -53,8 +53,8 @@ export function renderPager(host: HTMLElement, spec?: PagerSpec): void {
   const { start, count, total } = spec;
   const last = Math.min(start + count, total);
   const hasPrevious = start > 0;
-  // **총건수를 믿고 끝을 판단한다.** 마지막 쪽에서 다음을 누르면 빈 결과가 오고, 그때는
-  // "결과 없음"이 떠 보던 목록이 그대로 남는다 — 넘어간 것도 아니고 안 넘어간 것도 아니다.
+  // **Trust the total count to detect the end.** Clicking next on the last page returns empty
+  // results, showing "no results" while the old list stays: neither paged nor not paged.
   const hasNext = last < total;
 
   host.append(

@@ -1,17 +1,18 @@
 import type { RailSelect } from './map-rail';
 
 /**
- * 자동차 경로의 **옵션 파라미터**를 레일에서 바꾼다.
+ * Changes car route **option parameters** from the rail.
  *
- * 가르는 기준은 통합 검색과 같다 — **필수**(출발·도착·경유지)를 바꾸는 일은
- * 다른 질문이라 `대화로` 넘기고, **옵션**만 여기서 바꾼다. 경로에서 옵션은 둘이다:
- * **탐색 기준**과 **차종**. 차종은 통행료가 달라지므로 값이 눈에 보인다.
+ * The split is the same as unified search: changing **required** inputs (start, end, waypoints)
+ * is a different question handed "to conversation"; only **options** change here. Routes have
+ * two: **search criteria** and **vehicle type**. Vehicle type changes tolls, so the effect is
+ * visible.
  *
- * 차량 제원(높이·무게)은 넣지 않는다 — 숫자를 받아야 해서 고르는 줄로 만들 수 없고,
- * 화물차를 모는 사람이 지도에서 몇 번씩 바꿀 값도 아니다.
+ * Vehicle specs (height, weight) are left out: they take numbers, so they cannot be a picker
+ * row, and truck drivers do not change them repeatedly on a map.
  */
 
-/** 경로 탐색 인자 중 **우리가 건드리는 것**만. 나머지는 그대로 물려받는다. */
+/** Only the route search arguments **we touch**. The rest are inherited as-is. */
 export interface RouteArguments {
   option?: 'default' | 'free_road' | 'highway';
   carType?: number;
@@ -24,7 +25,7 @@ const OPTION_CHOICES = [
   { value: 'highway', label: '고속도로' },
 ];
 
-/** 도구 설명과 같은 뜻으로 적는다 (find-route.input.schema.ts). */
+/** Worded with the same meaning as the tool description (find-route.input.schema.ts). */
 const CAR_CHOICES = [
   { value: '1', label: '소형차' },
   { value: '2', label: '중형차' },
@@ -38,9 +39,9 @@ const DEFAULT_OPTION = 'default';
 const DEFAULT_CAR = '1';
 
 /**
- * 레일에 올릴 고르는 줄 둘. 고르면 바로 다시 부른다 — 줄마다 한 번씩이다.
+ * Two picker rows for the rail. Picking re-calls immediately, once per row.
  *
- * @param apply 갈아 끼운 인자로 다시 부른다. 지도를 쥔 쪽(render-host)이 맡는다.
+ * @param apply Re-calls with the swapped arguments. Handled by the map owner (render-host).
  */
 export function routeOptionSelects(
   args: RouteArguments,
@@ -72,17 +73,17 @@ function readOption(value: unknown): RouteArguments['option'] {
     : undefined;
 }
 
-/** 모르는 값은 건드리지 않는다 — 기본값으로 되돌려 버리면 고르지도 않은 차종이 적용된다. */
+/** Unknown values are left alone: resetting to default would apply a vehicle type nobody picked. */
 function readCarType(value: string): number | undefined {
   const parsed = Number(value);
   return CAR_CHOICES.some((choice) => choice.value === value) ? parsed : undefined;
 }
 
 /**
- * 도보 경로(`find_walking_route`)의 옵션 둘 — **이동 수단**과 **탐색 기준**.
+ * The two walking route (`find_walking_route`) options: **travel mode** and **search criteria**.
  *
- * 자동차와 체계가 전혀 달라 도구가 따로이고(walking.tool.ts), 그래서 줄도 따로 만든다.
- * 이동 수단은 도구가 `walk`·`pm` 둘만 받는다 — 자전거는 `pm`에 들어 있다.
+ * Its scheme is entirely different from car routes, so it is a separate tool (walking.tool.ts)
+ * with separate rows. The tool takes only `walk` and `pm` as modes; bicycles fall under `pm`.
  */
 export interface WalkingArguments {
   mode?: 'walk' | 'pm';
@@ -96,8 +97,8 @@ const MODE_CHOICES = [
 ];
 
 /**
- * 패널의 `탐색 옵션` 줄과 같은 말로 적는다 (render/route.ts의 `OPTION_NAMES`).
- * `편한 경로`는 계단을 없애 주지 않는다 — 도구 설명이 모델에게 그렇게 일러 둔다.
+ * Uses the same wording as the panel's search option row (`OPTION_NAMES` in render/route.ts).
+ * The "comfortable route" does not avoid stairs; the tool description tells the model so.
  */
 const WALKING_OPTION_CHOICES = [
   { value: 'recommended', label: '추천 경로' },
@@ -110,7 +111,7 @@ const WALKING_OPTION_CHOICES = [
 const DEFAULT_MODE = 'walk';
 const DEFAULT_WALKING_OPTION = 'recommended';
 
-/** 레일에 올릴 고르는 줄 둘. 자동차 편과 같이 고르면 바로 다시 부른다. */
+/** Two picker rows for the rail. As with cars, picking re-calls immediately. */
 export function walkingOptionSelects(
   args: WalkingArguments,
   apply: (next: WalkingArguments) => void,
@@ -135,7 +136,7 @@ export function walkingOptionSelects(
   ];
 }
 
-/** 아는 값만 넘긴다. 모르면 `undefined` — 도구 기본값이 쓰인다. */
+/** Only known values are sent. Otherwise `undefined`, and the tool default applies. */
 function readChoice<T extends string>(choices: { value: string }[], value: unknown): T | undefined {
   return choices.some((choice) => choice.value === value) ? (value as T) : undefined;
 }

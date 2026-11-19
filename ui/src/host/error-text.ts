@@ -2,53 +2,54 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describeToolError } from './tool-result';
 
 /**
- * 사용자에게 보일 실패 문구를 **결과 코드로** 고른다.
+ * Picks the user-facing failure text **by result code**.
  *
- * 서버가 올리는 에러 메시지에는 `src/clients/inavi-error.ts`가 붙인 **모델용 행동 힌트**가
- * 영문으로 따라온다 — `INAVI Maps API 호출 실패: 100 - Result Not Found\nNothing matched. Broaden
- * the search...`. 그건 모델이 다음 수를 고르라고 준 것이지 사람이 읽을 문장이 아닌데, 템플릿이
- * 그대로 띄워 지도 아래 띠에 영문 지시문이 떴다.
+ * Error messages from the server carry **action hints for the model** in English, appended by
+ * `src/clients/inavi-error.ts`: `...: 100 - Result Not Found\nNothing matched. Broaden
+ * the search...`. Those are for the model to choose its next move, not for people, yet the template
+ * showed them as-is and English instructions appeared in the strip under the map.
  *
- * **모델 쪽 힌트는 그대로 둔다** — 모델이 그걸 읽고 검색어를 바꿔 다시 불러 성공한 것을
- * 실측했다. 고치는 곳은 템플릿 표시뿐이고, 그래서 **사용자 문구는 여기 한 곳에서만** 고른다.
+ * **The model-side hints stay as they are**: we measured the model reading them, changing the
+ * query and succeeding on retry. Only the template display changes, so **user text is chosen
+ * here and nowhere else**.
  *
- * 표에 적는 것은 템플릿이 실제로 마주칠 코드다. 검색·주소 쪽 재호출(queries.ts)에서 1xx·2xx가,
- * 어느 도구에서나 3xx가 온다. 경로 쪽 5xx·6xx는 모델이 부른 결과를 그릴 때와 옵션 재호출에서
- * 오므로 갈래만 적고 나머지는 대역으로 떨군다.
+ * The table lists codes the template actually meets: 1xx/2xx from search/address re-calls
+ * (queries.ts), 3xx from any tool. Route 5xx/6xx arrive when drawing model-called results and on
+ * option re-calls, so only the categories are listed and the rest fall back by range.
  */
 
 /**
- * **어디서 물었는지.** 같은 코드라도 쓸 말이 다르다 — 결과 없음(`100`)을 지도 클릭 한 번 한
- * 사람에게 "영역을 다시 설정하라"고 말할 수는 없다. 부르는 자리가 이 짝을 골라 넘긴다.
+ * **Where the lookup came from.** The same code needs different wording: a person who clicked the
+ * map once cannot be told to "reset the area" on no result (`100`). The caller picks this pair.
  */
 export interface ErrorPlace {
-  /** `{where}` 자리에 들어갈 이름. */
+  /** Name substituted for `{where}`. */
   where: string;
-  /** 결과 없음(`100`)일 때 쓸 문구. */
+  /** Text for no result (`100`). */
   empty: string;
 }
 
 /**
- * 지도 영역에서 찾았을 때 (현재 지도에서 재검색).
+ * Searching within the map area (search this area again).
  *
- * **없다는 말만 한다.** `영역을 다시 설정해주세요`까지 붙였더니 오른쪽 아래 띠의 좁은 폭에서
- * `설정해주 / 세요`로 꺾였다. 할 일은 알약 버튼이 이미 말한다.
+ * **Only say nothing was found.** Adding "please reset the area" made it wrap mid-word in the
+ * narrow strip at the bottom right. The pill button already says what to do.
  */
 export const SEARCH_AREA: ErrorPlace = {
   where: '이 영역',
   empty: '검색 결과가 존재하지 않습니다.',
 };
 
-/** 지도에서 한 지점을 클릭했을 때 (경로 만들기에서 고른 자리). */
+/** Clicking a single point on the map (a spot picked while building a route). */
 export const CLICKED_POINT: ErrorPlace = {
   where: '그 지점',
   empty: '주소가 존재하지 않습니다. 다른 지점을 클릭해주세요.',
 };
 
 /**
- * 코드별 사용자 문구. `{where}`는 어디를 찾았는지로 바뀐다.
+ * User text per code. `{where}` is replaced by what was searched.
  *
- * 결과 없음(`100`)은 여기 없다 — 자리마다 쓸 말이 달라 `ErrorPlace.empty`가 가지고 있다.
+ * No result (`100`) is not here: the wording differs per place, so `ErrorPlace.empty` holds it.
  */
 const USER_TEXT: Record<number, string> = {
   101: '요청 값이 올바르지 않아 조회하지 못했습니다.',
@@ -80,14 +81,14 @@ const USER_TEXT: Record<number, string> = {
   691: '탐색이 오래 걸려 멈췄습니다. 지점 수를 줄여 보세요.',
 };
 
-/** 자리를 넣지 않았을 때. 모델이 부른 결과를 그릴 때가 그렇다 — 어느 도구인지 모른다. */
+/** When no place is given, as when drawing a model-called result: the tool is unknown. */
 const DEFAULT_PLACE: ErrorPlace = { where: '요청한 곳', empty: SEARCH_AREA.empty };
 
 /**
- * 결과 코드에 맞는 사용자 문구.
+ * User text for a result code.
  *
- * 모르는 코드는 **원문을 그대로 베끼지 않는다** — 원문에 모델용 힌트가 붙어 온다.
- * 대신 코드를 함께 적어, 문의할 때 짚을 것은 남긴다.
+ * Unknown codes **never copy the raw message**, since it carries hints meant for the model.
+ * The code is included instead, so there is something to point to when asking for support.
  */
 export function userErrorText(code: number | undefined, place = DEFAULT_PLACE): string {
   if (code === undefined) return '요청을 처리하지 못했습니다.';
@@ -96,38 +97,38 @@ export function userErrorText(code: number | undefined, place = DEFAULT_PLACE): 
   const known = USER_TEXT[code];
   if (known) return known.replace('{where}', place.where);
 
-  // 경로·최적화·매트릭스의 세부 실패는 종류가 많지만 사용자가 할 일은 같다.
+  // Route/optimization/matrix failures come in many kinds, but the user's next step is the same.
   if (code >= 500) return `경로를 찾지 못했습니다. (코드 ${code})`;
   if (code >= 400) return `요청이 거절됐습니다. (코드 ${code})`;
   if (code >= 300) return `서버 설정을 확인해야 합니다. (코드 ${code})`;
   return `조회하지 못했습니다. (코드 ${code})`;
 }
 
-/** iNavi가 "찾은 것이 없다"고 답할 때의 코드. 고장이 아니라 **없다는 답**이다. */
+/** Code iNavi returns for "nothing found". Not a breakage but **an answer that nothing exists**. */
 const NOT_FOUND = 100;
 
-/** 서버 에러 메시지에서 결과 코드를 집는다 (`INAVI Maps API 호출 실패: 100 - ...`). */
+/** Picks the result code out of a server error message (`INAVI Maps API ...: 100 - ...`). */
 export function readResultCode(message: string): number | undefined {
   const matched = /호출 실패:\s*(\d+)/.exec(message);
   return matched ? Number(matched[1]) : undefined;
 }
 
 /**
- * 실패한 도구 결과를 **사용자가 읽을** 한 문장으로.
+ * A failed tool result as one sentence **for the user to read**.
  *
- * `describeToolError`는 원문 그대로를 돌려준다 — 그건 로그와 모델의 몫이고,
- * 화면에 띄울 것은 이 함수가 고른다.
+ * `describeToolError` returns the raw text; that is for logs and the model, while
+ * this function picks what goes on screen.
  */
 export function toolErrorText(result: CallToolResult, place = DEFAULT_PLACE): string {
   return userErrorText(readResultCode(describeToolError(result)), place);
 }
 
 /**
- * 사용자에게 보일 문구와 **기술 원인을 따로** 들고 다니는 에러.
+ * An error that carries the user-facing text and **the technical cause separately**.
  *
- * 지도 SDK가 뜨지 않는 까닭은 호스트 CSP·CDN 차단·blob Worker처럼 전부 연동 쪽 사정이다.
- * 그 설명은 **붙잡아 둘 값이지 사용자에게 읽힐 값이 아니다** —
- * 화면에는 `userText`만 내보내고 원인은 `message`에 남겨 개발자 도구에서 보게 한다.
+ * The map SDK failing to load is always an integration issue, like host CSP, CDN blocking or blob
+ * Workers. That explanation is **a value to keep, not one for the user to read**:
+ * only `userText` goes on screen, and the cause stays in `message` for developer tools.
  */
 export class DisplayError extends Error {
   constructor(
@@ -140,10 +141,10 @@ export class DisplayError extends Error {
 }
 
 /**
- * 잡은 예외를 **화면에 띄울 한 문장**으로.
+ * A caught exception as **one sentence to show on screen**.
  *
- * `DisplayError`면 고른 문구를, 서버 실패 원문이면 코드로 고른 문구를 쓴다. 그 밖은
- * 우리가 던진 것이라 이미 사용자 문구다 (`queries.ts`·`dom.ts`).
+ * A `DisplayError` uses its chosen text; a raw server failure uses text chosen by code. Anything
+ * else was thrown by us and is already user text (`queries.ts`, `dom.ts`).
  */
 export function displayText(error: unknown): string {
   if (error instanceof DisplayError) return error.userText;

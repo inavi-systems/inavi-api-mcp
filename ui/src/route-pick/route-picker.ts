@@ -4,43 +4,45 @@ import { buildRoutePrompt, pickFromLocation, samePickPosition, type MapPick } fr
 import { createPinElement, PIN_COLORS } from '../render/pin';
 
 /**
- * 경로 만들기 모드 — 출발지와 도착지를 순서대로 고른다.
+ * Route building mode: pick start and end in order.
  *
- * 고르는 곳이 둘이다. **목록 항목**을 누르거나(POI라면 차량 진입로 좌표를 쓴다),
- * **지도의 아무 지점**을 클릭한다(리버스 지오코딩으로 이름을 얻는다).
- * 둘이 모이면 문장을 만든다 — 모델이 그 문장으로 `find_route`를 부른다.
+ * There are two places to pick: click a **list item** (for a POI, vehicle entrance coordinates are
+ * used) or click **any point on the map** (reverse geocoding provides the name).
+ * Once both are in, a sentence is built, and the model calls `find_route` with it.
  *
- * **도착지를 찍었다고 바로 보내지 않는다.** 바로 넘겼더니 **자기가 찍은 도착지가 어디인지
- * 보지도 못한 채** 대화로 넘어갔다(실기 피드백). 핀을 그대로 두고 **물어볼지 확인**한 뒤에
- * 넘긴다. 잘못 찍었으면 `다시 고르기`로 처음부터 고른다.
+ * **Picking the end does not send right away.** Sending immediately moved on to the conversation
+ * **before users even saw where their end point was**. The pins stay and we
+ * **confirm before asking**. A wrong pick can be redone from the start with "pick again".
  *
- * 항목마다 `출발`·`도착` 버튼을 다는 대신 모드로 둔 이유는, 좁은 사이드바에 버튼을 더
- * 늘리지 않으면서 **목록과 지도를 같은 흐름으로** 섞기 위해서다.
+ * It is a mode rather than "start"/"end" buttons on each item, so the narrow sidebar gets no more
+ * buttons and **list and map blend into one flow**.
  */
 
 export interface RoutePicker {
   /**
-   * 목록 항목에서 고른 지점을 넣는다.
+   * Adds a point picked from a list item.
    *
-   * **어느 자리를 채웠는지 돌려준다** — 부르는 쪽이 그 목록 줄에 자국을 남겨야 하는데,
-   * 단계를 따로 세어 두면 picker와 어긋난다.
+   * **Returns which slot was filled**: the caller must mark that list row, and counting steps
+   * separately would drift from the picker.
    */
   add(pick: MapPick): 'start' | 'end' | undefined;
-  /** 고른 것을 다 지우고 출발지부터 다시 고른다. 잘못 찍었을 때 쓴다. */
+  /** Clears all picks and starts again from the start point. Used after a wrong pick. */
   reset(): void;
   cancel(): void;
 }
 
 export interface RoutePickerOptions {
-  /** 지도에서 클릭한 좌표의 이름을 얻는다. 실패하면 좌표를 이름으로 쓴다. */
+  /**
+   * Gets the name of the clicked map coordinates. On failure, the coordinates serve as the name.
+   */
   lookup: (lng: number, lat: number) => Promise<ToolPayload>;
-  /** 안내를 띄운다. 되지 않는 일은 `warn`으로 온다 (render-host.ts의 `setMapHint`). */
+  /** Shows a hint. Things that cannot be done come as `warn` (`setMapHint` in render-host.ts). */
   onStatus: (message: string, tone?: 'info' | 'warn') => void;
-  /** 지금 고르는 것이 출발지인지 도착지인지. 목록 항목의 안내 문구에 쓴다. */
+  /** Whether the current pick is the start or the end. Used in the list items' hint text. */
   onStep?: (step: 'start' | 'end') => void;
   /**
-   * 둘을 다 골랐다. **아직 보내지 않았다** — 핀은 지도에 그대로 있고, 부르는 쪽이
-   * 사용자에게 물어본 뒤 `prompt`를 대화로 넘긴다.
+   * Both are picked. **Not sent yet**: the pins stay on the map, and the caller asks the user
+   * before handing `prompt` to the conversation.
    */
   onReady: (prompt: string, start: MapPick, end: MapPick) => void;
 }
@@ -53,16 +55,16 @@ export function startRoutePicker(
   const picks: MapPick[] = [];
   const markers: InaviMarker[] = [];
   let done = false;
-  /** 둘을 다 골라 **확인을 기다리는 중.** 이때는 더 고를 수 없다. */
+  /** Both picked and **awaiting confirmation.** No more picking at this point. */
   let waiting = false;
 
   const label = (): string => (picks.length === 0 ? '출발지' : '도착지');
 
   const announce = (): void => {
     options.onStep?.(picks.length === 0 ? 'start' : 'end');
-    // **짧게 적는다.** 경로 만들기를 켜면 목록이 함께 펼쳐지고 줄마다 `출발지로`·`도착지로`
-    // 꼬리표가 붙으므로, 목록에서 고른다는 것은 화면이 이미 말하고 있다. 띠는 **화면이
-    // 말해 주지 않는 것**만 알린다 — 지도를 눌러도 된다는 것.
+    // **Keep it short.** Turning on route building also expands the list with "set as start"/"set
+    // as end" tags on each row, so the screen already says picking from the list works. The strip
+    // mentions **only what the screen does not**: that the map can be clicked too.
     options.onStatus('지도를 클릭하여 선택할 수도 있어요');
   };
 
@@ -73,7 +75,7 @@ export function startRoutePicker(
 
     const previous = picks[0];
     if (previous && samePickPosition(previous.position, pick.position)) {
-      // 보내 봐야 탐색되지 않는다. 까닭까지 알려야 "왜 안 골라지지"가 되지 않는다.
+      // Sending would not search. Explain why, or it becomes "why won't it pick?".
       options.onStatus('출발지와 같은 지점입니다 — 두 장소의 차량 진입로가 같습니다.', 'warn');
       return undefined;
     }
@@ -81,9 +83,10 @@ export function startRoutePicker(
     markers.push(
       new inavi.maps.Marker({
         map,
-        // 핀은 **고른 줄의 번호 핀과 같은 자리**에 세운다. 경로에 넘길 진입로 좌표는 도로 위다.
+        // The pin goes **at the same spot as the picked row's numbered pin**. Entrance coordinates
+        // for routing are on the road.
         position: pick.pinPosition ?? pick.position,
-        // 핀 안에는 짧은 글자만 들어간다. 자리 이름은 title이 말해 준다.
+        // Only short text fits inside the pin. The title gives the spot's name.
         icon: createPinElement(
           picks.length === 0 ? 'S' : 'E',
           picks.length === 0 ? PIN_COLORS.start : PIN_COLORS.end,
@@ -98,7 +101,7 @@ export function startRoutePicker(
       return slot;
     }
 
-    // **핀을 그대로 둔 채** 물어본다. 걷어 버리면 자기가 찍은 도착지를 보지 못한다.
+    // Ask **with the pins left in place.** Removing them would hide the end point the user picked.
     waiting = true;
     const [start, end] = picks;
     if (start && end) options.onReady(buildRoutePrompt(start, end), start, end);
@@ -115,7 +118,7 @@ export function startRoutePicker(
         if (!done) add(pickFromLocation(payload, [lngLat.lng, lngLat.lat]));
       })
       .catch(() => {
-        // 이름을 못 얻어도 좌표는 있다. 경로 탐색에는 그것으로 충분하다.
+        // Even without a name there are coordinates. That is enough for route search.
         if (!done) add(pickFromLocation(undefined, [lngLat.lng, lngLat.lat]));
       });
   };

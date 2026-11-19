@@ -3,21 +3,21 @@ import type { RoutePath } from '../shared/payload';
 import { formatDistance, formatShortDuration } from '../shared/dom';
 
 /**
- * 경로 위를 클릭했을 때 어떤 구간인지 찾아낸다.
+ * Finds which section was clicked on the route.
  *
- * 폴리라인 자체에 클릭 이벤트를 다는 방법은 검증된 예제에 없다. 대신 지도 클릭
- * (`map.on("click")`, dynamic-distance-calculation 예제)을 받아 가장 가까운 구간을
- * 직접 고른다. SDK 호출 패턴을 건드리지 않으면서 같은 결과를 낸다.
+ * Attaching click events to the polyline itself is not in the verified examples. Instead, take map
+ * clicks (`map.on("click")`, dynamic-distance-calculation example) and pick the nearest section
+ * ourselves. Same result without touching SDK call patterns.
  */
 
-/** 이보다 멀리 떨어진 클릭은 경로를 겨냥한 것으로 보지 않는다. */
+/** Clicks farther than this are not considered aimed at the route. */
 export const CLICK_TOLERANCE_METERS = 80;
 
 const METERS_PER_DEGREE = 111_320;
 
 export interface RouteSegmentHit {
   path: RoutePath;
-  /** 클릭 지점에서 가장 가까운, 선 위의 점. 정보창을 여기에 띄운다. */
+  /** Point on the line nearest the click. The info window opens here. */
   position: LngLatLike;
   meters: number;
 }
@@ -30,7 +30,7 @@ export function findNearestSegment(
   return best && best.meters <= CLICK_TOLERANCE_METERS ? best : undefined;
 }
 
-/** 선 위에서 가장 가까운 점. 경유지 핀을 붙이는 데 쓰므로 톨러런스를 걸지 않는다. */
+/** Nearest point on the line. Used to snap waypoint pins, so no tolerance applies. */
 export function snapToRoute(paths: RoutePath[], point: InaviLngLat): LngLatLike | undefined {
   return closestOnRoute(paths, point)?.position;
 }
@@ -56,10 +56,10 @@ function closestOnRoute(paths: RoutePath[], point: InaviLngLat): RouteSegmentHit
 }
 
 /**
- * 점을 선분에 수직으로 내린다.
+ * Drops a perpendicular from a point onto a segment.
  *
- * 도(degree)를 그대로 빼면 경도 쪽이 위도만큼 길지 않아 왜곡된다. 위도 코사인을 곱해
- * 미터에 가깝게 맞춘 평면에서 계산한다 (짧은 구간에서는 충분하다).
+ * Subtracting raw degrees distorts, since a degree of longitude is shorter than one of latitude.
+ * Multiply by the latitude cosine and compute on a plane close to meters (enough for short spans).
  */
 function projectOntoSegment(
   point: InaviLngLat,
@@ -77,7 +77,7 @@ function projectOntoSegment(
   const dy = by - ay;
   const lengthSquared = dx * dx + dy * dy;
 
-  // 두 끝점이 같은 자리면 선분이 아니라 점이다.
+  // If both endpoints coincide it is a point, not a segment.
   const t = lengthSquared === 0 ? 0 : clamp01(-(ax * dx + ay * dy) / lengthSquared);
 
   const nearestX = ax + dx * t;
@@ -94,7 +94,7 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-/** 경로 응답의 교통 색상. 실제 응답에서 확인한 네 가지. */
+/** Traffic colors in route responses. The four confirmed in real responses. */
 const TRAFFIC_LABELS: Record<string, string> = {
   '#00ff60': '원활',
   '#fff000': '서행',
@@ -114,7 +114,7 @@ export function segmentRows(path: RoutePath): [string, string][] {
     ['구간 소요', formatShortDuration(path.spend_time)],
   ];
 
-  // 속도는 값이 없을 때 -1로 온다.
+  // Speed comes as -1 when there is no value.
   if (path.speed !== undefined && path.speed >= 0) {
     rows.push(['평균 속도', `${path.speed}km/h`]);
   }

@@ -1,13 +1,13 @@
 import { app } from './app-instance';
 
 /**
- * 표시 모드 전환.
+ * Display mode switching.
  *
- * 호스트가 템플릿에 주는 영역은 어느 서버든 같은 크기다 — TomTom·Mapbox·내장 지도 도구를
- * 실연동해 확인했다. 지도처럼 넓이가 곧 쓸모인 화면에는 그 기본 크기가 좁다.
+ * The area a host gives a template is the same size for every server, other map tools included.
+ * That default is narrow for a map, where width matters.
  *
- * 규격의 `표시 모드 전환`(Optional)이 유일한 통로다. **Optional이라 보장이 없어**
- * 호스트가 `availableDisplayModes`로 알려 줄 때만 버튼을 만든다.
+ * The spec's display mode change (Optional) is the only way out. **Being Optional, it is not
+ * guaranteed**, so the button is created only when the host lists `availableDisplayModes`.
  */
 
 type DisplayMode = 'inline' | 'fullscreen' | 'pip';
@@ -22,12 +22,12 @@ function context(): DisplayContext {
 }
 
 /**
- * 호스트가 **허락한** 표시 모드. `requestDisplayMode`의 응답에서 온다.
+ * Display mode the host has **granted**, taken from the `requestDisplayMode` response.
  *
- * 호스트 컨텍스트의 `displayMode`만 믿으면 안 된다 — 요청이 끝난 직후에도 아직 옛 값이라
- * 전체화면으로 넘어간 뒤에도 버튼이 `전체화면`인 채로 남는다. 그러다 아무 버튼이나 눌러
- * 레일을 다시 그리는 순간 뒤늦게 바뀐다. 그래서 응답 값을 앞세우고, 호스트가 컨텍스트로
- * 알려 오면 그때 내려놓는다.
+ * The host context's `displayMode` alone cannot be trusted: right after the request it still holds
+ * the old value, so the button keeps saying "fullscreen" after entering fullscreen, and only flips
+ * later when some button redraws the rail. So the response value wins until the host reports
+ * the mode through its context.
  */
 let grantedMode: DisplayMode | undefined;
 
@@ -35,13 +35,13 @@ export function currentDisplayMode(): DisplayMode {
   return grantedMode ?? context().displayMode ?? 'inline';
 }
 
-/** 호스트가 컨텍스트로 표시 모드를 알려 왔다. 이제 그쪽이 사실이다. */
+/** The host reported the display mode through its context. That is now the truth. */
 export function noteHostDisplayMode(mode: DisplayMode | undefined): void {
   if (mode === undefined) return;
   grantedMode = undefined;
 }
 
-/** 호스트가 전체화면을 열어 줄 때만 참. */
+/** True only when the host allows fullscreen. */
 export function canToggleFullscreen(): boolean {
   return context().availableDisplayModes?.includes('fullscreen') ?? false;
 }
@@ -51,14 +51,14 @@ export function fullscreenButtonLabel(): string {
 }
 
 /**
- * 전체화면 ↔ 인라인을 오간다.
+ * Toggles between fullscreen and inline.
  *
- * 영역이 바뀌어도 지도 캔버스는 스스로 크기를 다시 재지 않는다. `resize`를 한 번 흘려
- * 다시 재게 한다 — SDK 호출이 아니라 창 이벤트라 검증된 표면을 벗어나지 않는다.
+ * The map canvas does not re-measure itself when its area changes. Dispatching one `resize`
+ * makes it do so; it is a window event, not an SDK call, so it stays within the verified surface.
  */
 export async function toggleFullscreen(): Promise<void> {
   const next: DisplayMode = currentDisplayMode() === 'fullscreen' ? 'inline' : 'fullscreen';
-  // 호스트가 요청한 모드를 그대로 준다는 보장이 없다. 돌려준 값을 사실로 삼는다.
+  // The host may not grant the requested mode as-is. Treat the returned value as the truth.
   const result = await app.requestDisplayMode({ mode: next });
   grantedMode = result.mode;
   notifyResize();

@@ -3,7 +3,7 @@ import { app } from '../host/app-instance';
 import { describeToolError, readToolBody } from '../host/tool-result';
 import { DisplayError } from '../host/error-text';
 
-/** iNavi Web SDK 로더를 부르는 데 필요한 값. 서버의 `get_map_config`가 돌려준다. */
+/** Values needed to call the iNavi Web SDK loader. Returned by the server's `get_map_config`. */
 export interface MapConfig {
   baseUrl: string;
   appkey: string;
@@ -11,32 +11,32 @@ export interface MapConfig {
 
 export type MapConfigLoader = () => Promise<MapConfig>;
 
-/** 템플릿만 부를 수 있는 서버 도구 (src/tools/app/app.tool.ts). */
+/** Server tool callable only by the template (src/tools/app/app.tool.ts). */
 const MAP_CONFIG_TOOL = 'get_map_config';
 
 /**
- * 반드시 `initMap`이어야 한다.
+ * Must be `initMap`.
  *
- * `?callback=` 쿼리 파라미터는 무시된다 — 로더 엔드포인트가 응답에 `"callback":"initMap"`을
- * 하드코딩해서 내려주기 때문이다(어떤 값을 보내도 동일). 다른 이름을 등록하면 로더가
- * `window.initMap`을 찾지 못해 Promise 체인 안에서 throw하고, catch가 없어 조용히 멈춘다.
+ * The `?callback=` query parameter is ignored: the loader endpoint hardcodes `"callback":"initMap"`
+ * in its response (same whatever you send). Registering another name makes the loader fail to
+ * find `window.initMap`, throw inside a Promise chain with no catch, and silently stop.
  */
 const READY_CALLBACK = 'initMap';
 
 /**
- * 이 서버에서 띄운 지도임을 밝히는 쿼리 값. REST 호출과 같은 값이다
- * (`src/clients/inavi-http.client.ts`의 `CLIENT_QUERY`). 액세스 로그로 호출량을 따로 센다.
+ * Query value identifying maps opened from this server. Same value as the REST calls
+ * (`CLIENT_QUERY` in `src/clients/inavi-http.client.ts`). Lets access logs count usage separately.
  */
 const CLIENT_TAG = 'api-mcp';
 
-/** 부트스트랩 로더는 받았지만 SDK가 준비 콜백을 부르지 않을 때까지 기다리는 시간. */
+/** How long to wait after the bootstrap loader arrives for the SDK to call the ready callback. */
 const READY_TIMEOUT_MS = 15_000;
 
 /**
- * 화면에 내보낼 한 문장. **기술 원인은 섞지 않는다.**
+ * The one sentence shown on screen. **No technical cause mixed in.**
  *
- * 지도가 안 뜨는 까닭은 CSP·CDN 차단처럼 전부 연동 쪽 사정이라 사용자가 할 수 있는 일이
- * 없다. 원인은 `DisplayError`의 `message`에 남아 개발자 도구에서 보인다.
+ * A map failing to load is always an integration issue like CSP or CDN blocking, which the user
+ * cannot fix. The cause stays in `DisplayError`'s `message`, visible in developer tools.
  */
 const LOAD_FAILED_TEXT = '지도를 불러오지 못했습니다. 잠시 뒤 다시 시도해주세요.';
 
@@ -49,10 +49,10 @@ let loadPromise: Promise<InaviNamespace> | undefined;
 let configPromise: Promise<MapConfig> | undefined;
 
 /**
- * 서버에서 지도 설정을 받아 온다.
+ * Fetches the map config from the server.
  *
- * 앱키를 템플릿 HTML에 박아 두지 않으려고 매번 서버에 묻는다. 대신 모듈 변수에 캐시해
- * 도구 결과가 여러 번 와도 호출은 한 번만 나간다.
+ * Asked from the server so the app key is not baked into the template HTML. It is cached in a
+ * module variable so repeated tool results trigger only one call.
  */
 export async function loadMapConfigFromServer(): Promise<MapConfig> {
   configPromise ??= (async () => {
@@ -85,7 +85,7 @@ export async function loadMapConfigFromServer(): Promise<MapConfig> {
   try {
     return await configPromise;
   } catch (error) {
-    // 실패한 Promise를 캐시에 남기면 다음 도구 결과에서도 영영 같은 에러가 난다.
+    // Caching a failed Promise would make every later tool result hit the same error forever.
     configPromise = undefined;
     throw error;
   }
@@ -99,19 +99,20 @@ function readMapConfig(value: unknown): MapConfig | undefined {
 }
 
 /**
- * iNavi Web JS SDK를 동적으로 주입해 로드한다.
+ * Loads the iNavi Web JS SDK by injecting it dynamically.
  *
- * SDK는 `?callback=` 방식의 전역 콜백으로 준비 완료를 알린다. HTML에 `<script src>`를
- * 정적으로 박으면 그 클래식 스크립트가 defer된 모듈 스크립트보다 먼저 실행돼,
- * 콜백이 정의되기 전에 호출되어 버린다. 그래서 모듈 코드에서 직접 주입한다.
+ * The SDK signals readiness through a global `?callback=` style callback. A static `<script src>`
+ * in the HTML, being a classic script, runs before the deferred module script, so the callback
+ * would be invoked before it is defined. So the module code injects it directly.
  *
- * @param loadConfig 지도 설정을 얻는 방법. 기본값은 서버의 템플릿 전용 도구 호출이다.
+ * @param loadConfig How to obtain the map config. Defaults to calling the server's template-only
+ * tool.
  */
 export function loadInaviSdk(
   loadConfig: MapConfigLoader = loadMapConfigFromServer,
 ): Promise<InaviNamespace> {
   loadPromise ??= injectSdk(loadConfig).catch((error: unknown) => {
-    // 여기서도 실패를 캐시하지 않는다. 설정 조회가 한 번 흔들렸다고 영영 못 그리면 안 된다.
+    // Do not cache failures here either. One shaky config fetch must not block drawing forever.
     loadPromise = undefined;
     throw error;
   });
@@ -130,8 +131,8 @@ async function injectSdk(loadConfig: MapConfigLoader): Promise<InaviNamespace> {
       return;
     }
 
-    // 부트스트랩 로더는 성공했는데 SDK 본체가 준비되지 않는 경우가 있다.
-    // (CDN 리소스 차단, blob Worker 차단으로 렌더러 초기화 실패 등)
+    // Sometimes the bootstrap loader succeeds but the SDK itself never becomes ready
+    // (CDN resources blocked, renderer init failing because blob Workers are blocked, etc.).
     const timer = setTimeout(() => {
       reject(
         new DisplayError(
