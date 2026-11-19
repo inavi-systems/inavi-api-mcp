@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { config } from '@/config/env.config';
+import { appKeyContext } from '@/context/app-key.context';
 import { mapConfigOutputSchema } from '@/tools/app/schema/map-config.output.schema';
 
 /**
@@ -40,7 +41,7 @@ export function registerGetMapConfigTool(server: McpServer): void {
     () => {
       const mapConfig = {
         baseUrl: config.inavi.baseUrl,
-        appkey: config.inavi.appkey,
+        appkey: appKeyContext.current(),
       };
       return {
         // structuredContent를 걸러 내는 호스트를 대비해 content에도 같은 값을 담는다.

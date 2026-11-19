@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INaviApiError, INaviHttpClient, maskAppkey } from '@/clients/inavi-http.client';
 
-const BASE_URL = 'https://test-imaps.inavi.com/maps/v3.0/appkeys/test-appkey';
+const API_BASE_URL = 'https://test-imaps.inavi.com/maps/v3.0';
+const BASE_URL = `${API_BASE_URL}/appkeys/test-appkey`;
 
 function jsonResponse(body: unknown, init?: { ok?: boolean; status?: number }): Response {
   return {
@@ -21,7 +22,7 @@ describe('INaviHttpClient', () => {
   beforeEach(() => {
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    client = new INaviHttpClient(BASE_URL, 1000);
+    client = new INaviHttpClient(API_BASE_URL, 1000);
   });
 
   describe('get', () => {

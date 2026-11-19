@@ -1,4 +1,5 @@
 import { config } from '@/config/env.config';
+import { appKeyContext, type AppKeyContext } from '@/context/app-key.context';
 import { logger } from '@/utils/logger';
 import { adviseError, type INaviErrorKind } from '@/clients/inavi-error';
 import type { INaviBaseResponse, QueryValue } from '@/types/inavi-api.types';
@@ -43,24 +44,33 @@ const CLIENT_QUERY = { client: 'api-mcp' } as const;
  */
 export class INaviHttpClient {
   constructor(
-    private readonly baseUrl: string = config.inavi.fullUrl,
+    private readonly baseUrl: string = config.inavi.baseUrl,
     private readonly timeoutMs: number = config.inavi.timeoutMs,
+    private readonly appKeys: AppKeyContext = appKeyContext,
   ) {}
 
   async get<T extends INaviBaseResponse>(
     path: string,
     query: Record<string, QueryValue>,
   ): Promise<T> {
-    const url = `${this.baseUrl}${path}?${toQueryString({ ...query, ...CLIENT_QUERY })}`;
+    const url = `${this.keyedBaseUrl()}${path}?${toQueryString({ ...query, ...CLIENT_QUERY })}`;
     return this.request<T>(url, { method: 'GET' });
   }
 
   async post<T extends INaviBaseResponse>(path: string, body: Record<string, unknown>): Promise<T> {
-    return this.request<T>(`${this.baseUrl}${path}?${toQueryString(CLIENT_QUERY)}`, {
+    return this.request<T>(`${this.keyedBaseUrl()}${path}?${toQueryString(CLIENT_QUERY)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(stripUndefined(body)),
     });
+  }
+
+  /**
+   * Resolved per call, not at construction: in remote mode each request carries the key of the
+   * app its token selected.
+   */
+  private keyedBaseUrl(): string {
+    return `${this.baseUrl}/appkeys/${encodeURIComponent(this.appKeys.current())}`;
   }
 
   private async request<T extends INaviBaseResponse>(url: string, init: RequestInit): Promise<T> {

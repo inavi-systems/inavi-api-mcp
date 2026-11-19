@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { config } from '@/config/env.config';
+import { appKeyContext } from '@/context/app-key.context';
 import { logger } from '@/utils/logger';
 import { fromProjectRoot } from '@/utils/paths';
 import { stripToolSchemaDialect } from '@/utils/schema-dialect';
@@ -73,6 +75,9 @@ function registerAll(): void {
 }
 
 async function startServer(): Promise<void> {
+  // One process serves one user, so every call uses the key from the environment.
+  appKeyContext.useDefault(config.inavi.appkey);
+
   registerAll();
 
   const transport = new StdioServerTransport(process.stdin, process.stdout);
