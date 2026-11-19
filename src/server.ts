@@ -1,5 +1,5 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { config } from '@/config/env.config';
+import { loadStdioConfig } from '@/config/env.config';
 import { appKeyContext } from '@/context/app-key.context';
 import { createMcpServer, packageJson } from '@/create-server';
 import { withToolSchemaDialectStripped } from '@/transport/strip-dialect.transport';
@@ -7,7 +7,7 @@ import { logger } from '@/utils/logger';
 
 async function startServer(): Promise<void> {
   // One process serves one user, so every call uses the key from the environment.
-  appKeyContext.useDefault(config.inavi.appkey);
+  appKeyContext.useDefault(loadStdioConfig().appKey);
 
   const server = createMcpServer();
   logger.init(server);
