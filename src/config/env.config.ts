@@ -92,3 +92,82 @@ export interface StdioConfig {
 export function loadStdioConfig(source: EnvSource = process.env): StdioConfig {
   return { appKey: parseEnv(stdioEnvSchema, source, 'stdio').INAVI_APPKEY };
 }
+
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => (value === undefined || value.trim() === '' ? undefined : value.trim()));
+
+const httpEnvSchema = z.object({
+  MCP_PUBLIC_URL: z.string().url('MCP_PUBLIC_URL must be a URL (the public MCP endpoint).'),
+  MCP_PORT: z.coerce.number().int().min(1).max(65535).default(3100),
+  // Loopback unless the server is meant to be reached directly; set 0.0.0.0 for that.
+  MCP_HOST: optionalString.transform((value) => value ?? '127.0.0.1'),
+  OAUTH_ISSUER: z.string().url('OAUTH_ISSUER must be a URL.'),
+  OAUTH_JWKS_URL: optionalString.pipe(z.string().url('OAUTH_JWKS_URL must be a URL.').optional()),
+  APP_KEY_LOOKUP_URL: z
+    .string()
+    .url('APP_KEY_LOOKUP_URL must be a URL template.')
+    .refine(
+      (value) => value.includes('{applicationId}'),
+      'APP_KEY_LOOKUP_URL must contain {applicationId}.',
+    ),
+  APP_KEY_LOOKUP_AUTH_HEADER: z.string().min(1, 'APP_KEY_LOOKUP_AUTH_HEADER is required.'),
+  APP_KEY_LOOKUP_API_KEY: z.string().min(1, 'APP_KEY_LOOKUP_API_KEY is required.'),
+  APP_KEY_CACHE_SECONDS: z.coerce.number().int().min(0).default(60),
+  APP_KEY_CACHE_MAX_ENTRIES: z.coerce.number().int().min(1).default(10_000),
+  ALERT_WEBHOOK_URL: optionalString.pipe(
+    z.string().url('ALERT_WEBHOOK_URL must be a URL.').optional(),
+  ),
+  ALERT_ENVIRONMENT: optionalString.transform((value) => value ?? 'LOCAL'),
+});
+
+export interface HttpConfig {
+  server: {
+    port: number;
+    /** Listen address. */
+    host: string;
+  };
+  /** Public MCP endpoint. It is the resource identifier and the token `aud`. */
+  resourceUrl: URL;
+  oauth: {
+    issuer: string;
+    jwksUrl: URL;
+  };
+  appKeyLookup: {
+    /** Lookup URL with an `{applicationId}` placeholder. */
+    urlTemplate: string;
+    /** Header that carries `apiKey`. */
+    authHeader: string;
+    apiKey: string;
+    cacheSeconds: number;
+    cacheMaxEntries: number;
+  };
+  alert: {
+    webhookUrl: string | undefined;
+    environment: string;
+  };
+}
+
+/** Settings for the remote (Streamable HTTP + OAuth) transport. */
+export function loadHttpConfig(source: EnvSource = process.env): HttpConfig {
+  const httpEnv = parseEnv(httpEnvSchema, source, 'HTTP');
+  // The issuer is compared byte for byte with the token `iss`, so it is used as given.
+  const issuer = httpEnv.OAUTH_ISSUER;
+  return {
+    server: { port: httpEnv.MCP_PORT, host: httpEnv.MCP_HOST },
+    resourceUrl: new URL(httpEnv.MCP_PUBLIC_URL),
+    oauth: {
+      issuer,
+      jwksUrl: new URL(httpEnv.OAUTH_JWKS_URL ?? `${issuer.replace(/\/$/, '')}/jwks`),
+    },
+    appKeyLookup: {
+      urlTemplate: httpEnv.APP_KEY_LOOKUP_URL,
+      authHeader: httpEnv.APP_KEY_LOOKUP_AUTH_HEADER,
+      apiKey: httpEnv.APP_KEY_LOOKUP_API_KEY,
+      cacheSeconds: httpEnv.APP_KEY_CACHE_SECONDS,
+      cacheMaxEntries: httpEnv.APP_KEY_CACHE_MAX_ENTRIES,
+    },
+    alert: { webhookUrl: httpEnv.ALERT_WEBHOOK_URL, environment: httpEnv.ALERT_ENVIRONMENT },
+  };
+}
