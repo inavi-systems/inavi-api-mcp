@@ -26,6 +26,13 @@ export class AppKeyService {
     const result = await this.appKeyLookupClient.findAppKey(appId, subject);
     if (result.status === 'found') {
       this.cache?.set(cacheKey, result.appKey);
+    } else if (result.status === 'suspended') {
+      // Not cached: the owner can resume the app at any time.
+      logger.log('warning', {
+        message: 'The app is suspended by its owner',
+        appId,
+        subject: maskSubject(subject),
+      });
     } else if (result.status === 'not-found') {
       logger.log('warning', {
         message: 'No app key found for this app and user',

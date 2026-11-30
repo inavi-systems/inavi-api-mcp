@@ -41,6 +41,14 @@ describe('AppKeyLookupClient', () => {
     await expect(client.findAppKey('1', 's')).resolves.toEqual({ status: 'not-found' });
   });
 
+  it('maps 403 to suspended by the status alone', async () => {
+    lookupServer.reply = (_request, response) => {
+      response.status(403).send('not json');
+    };
+
+    await expect(client.findAppKey('1', 's')).resolves.toEqual({ status: 'suspended' });
+  });
+
   it.each([401, 503, 500])('maps HTTP %i to failed', async (status) => {
     lookupServer.reply = (_request, response) => {
       response.status(status).json({ success: false });

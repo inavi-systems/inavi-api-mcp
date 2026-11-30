@@ -12,6 +12,8 @@ const appKeyResponseSchema = z.object({
 export type AppKeyLookupResult =
   | { status: 'found'; appKey: string }
   | { status: 'not-found' }
+  /** The app exists but its owner suspended it. Decided by the HTTP status alone. */
+  | { status: 'suspended' }
   | { status: 'failed'; reason: string };
 
 export interface AppKeyLookupClientOptions {
@@ -50,6 +52,9 @@ export class AppKeyLookupClient {
 
     if (response.status === 404) {
       return { status: 'not-found' };
+    }
+    if (response.status === 403) {
+      return { status: 'suspended' };
     }
     if (!response.ok) {
       return { status: 'failed', reason: `HTTP ${response.status}` };

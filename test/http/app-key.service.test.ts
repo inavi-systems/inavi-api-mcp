@@ -81,6 +81,29 @@ describe('AppKeyService', () => {
     expect(findAppKey).toHaveBeenCalledTimes(2);
   });
 
+  it('does not cache or alert on a suspended app', async () => {
+    const { service, findAppKey, notify } = serviceWith(() => ({ status: 'suspended' }));
+
+    await expect(service.resolve('1', 's')).resolves.toEqual({ status: 'suspended' });
+    await service.resolve('1', 's');
+
+    expect(findAppKey).toHaveBeenCalledTimes(2);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('looks up again once a suspended app is resumed', async () => {
+    let suspended = true;
+    const { service, findAppKey } = serviceWith((appId) =>
+      suspended ? { status: 'suspended' } : found(appId),
+    );
+
+    await service.resolve('1', 's');
+    suspended = false;
+
+    await expect(service.resolve('1', 's')).resolves.toEqual(found('1'));
+    expect(findAppKey).toHaveBeenCalledTimes(2);
+  });
+
   it('builds no cache when the lifetime is 0', async () => {
     expect(createAppKeyCache({ lifetimeSeconds: 0, maxEntries: 10 })).toBeUndefined();
 

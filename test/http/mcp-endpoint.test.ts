@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { loadHttpConfig } from '@/config/env.config';
 import { createHttpApp } from '@/http/app';
+import { SUSPENDED_APP_MESSAGE } from '@/http/middleware/app-key.middleware';
 import { FakeServer } from './support/fake-server';
 import { TEST_ISSUER, TEST_RESOURCE, TokenFactory } from './support/token-factory';
 
@@ -22,11 +23,19 @@ const INITIALIZE = {
     clientInfo: { name: 'test', version: '1.0.0' },
   },
 };
+const TOOL_CALL = {
+  jsonrpc: '2.0',
+  id: 'call-7',
+  method: 'tools/call',
+  params: { name: 'get_map_config', arguments: {} },
+};
 
 describe('remote MCP endpoint', () => {
   let tokens: TokenFactory;
   let lookupServer: FakeServer;
   let app: Express;
+  /** App ids the fake lookup answers 403 for. */
+  const suspendedAppIds = new Set<string>();
 
   beforeAll(async () => {
     tokens = await TokenFactory.create();
@@ -45,12 +54,15 @@ describe('remote MCP endpoint', () => {
   afterAll(() => lookupServer.stop());
 
   beforeEach(() => {
+    suspendedAppIds.clear();
     // Each app id gets its own key; a short random delay makes concurrent requests interleave.
     lookupServer.reply = async (incoming, response) => {
       const appId = incoming.path.split('/')[2] ?? '';
       await new Promise((resolve) => setTimeout(resolve, Math.random() * 20));
       if (appId === 'gone') {
         response.status(404).json({ success: false, code: '0008' });
+      } else if (appId === 'paused' || suspendedAppIds.has(appId)) {
+        response.status(403).json({ success: false });
       } else if (appId === 'down') {
         response.status(503).json({ success: false, code: '0009' });
       } else {
@@ -107,6 +119,58 @@ describe('remote MCP endpoint', () => {
       expect(response.status).toBe(401);
       expect(response.body).toMatchObject({ error: 'invalid_token' });
       expect(response.headers['www-authenticate']).toContain(`resource_metadata="${METADATA_URL}"`);
+    });
+
+    it('answers a tools/call for a suspended app with a tool error for the model', async () => {
+      const token = await tokens.sign({ claims: { app_id: 'paused' } });
+
+      const response = await request(app)
+        .post('/mcp')
+        .set(MCP_HEADERS)
+        .auth(token, { type: 'bearer' })
+        .send(TOOL_CALL);
+
+      expect(response.status).toBe(200);
+      expect(response.headers['content-type']).toContain('application/json');
+      expect(response.body).toEqual({
+        jsonrpc: '2.0',
+        id: 'call-7',
+        result: { content: [{ type: 'text', text: SUSPENDED_APP_MESSAGE }], isError: true },
+      });
+    });
+
+    it.each([
+      ['initialize', INITIALIZE],
+      ['tools/list', { jsonrpc: '2.0', id: 2, method: 'tools/list' }],
+      ['a tools/call notification without an id', { ...TOOL_CALL, id: undefined }],
+      ['a batch', [TOOL_CALL]],
+    ])('answers 401 invalid_token to %s for a suspended app', async (_name, body) => {
+      const token = await tokens.sign({ claims: { app_id: 'paused' } });
+
+      const response = await request(app)
+        .post('/mcp')
+        .set(MCP_HEADERS)
+        .auth(token, { type: 'bearer' })
+        .send(body);
+
+      expect(response.status).toBe(401);
+      expect(response.body).toMatchObject({ error: 'invalid_token' });
+      expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
+      expect(response.headers['www-authenticate']).toContain(`resource_metadata="${METADATA_URL}"`);
+    });
+
+    it('answers 401 invalid_token to a body that is not JSON for a suspended app', async () => {
+      const token = await tokens.sign({ claims: { app_id: 'paused' } });
+
+      const response = await request(app)
+        .post('/mcp')
+        .set(MCP_HEADERS)
+        .set('Content-Type', 'text/plain')
+        .auth(token, { type: 'bearer' })
+        .send('tools/call');
+
+      expect(response.status).toBe(401);
+      expect(response.body).toMatchObject({ error: 'invalid_token' });
     });
 
     it('answers 503 when the app key lookup fails', async () => {
@@ -209,6 +273,19 @@ describe('remote MCP endpoint', () => {
 
       expect(result.structuredContent).toMatchObject({ appkey: 'key-of-353' });
       expect(lookupServer.requests.at(-1)?.headers['x-test-auth']).toBe('test-lookup-key');
+      await client.close();
+    });
+
+    it('surfaces a suspension after connecting as a tool error to the SDK client', async () => {
+      const client = await connect('2000');
+      suspendedAppIds.add('2000');
+
+      const result = await client.callTool({ name: 'get_map_config', arguments: {} });
+
+      expect(result).toEqual({
+        content: [{ type: 'text', text: SUSPENDED_APP_MESSAGE }],
+        isError: true,
+      });
       await client.close();
     });
 
