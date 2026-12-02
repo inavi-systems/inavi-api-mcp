@@ -1,0 +1,50 @@
+name: Request dev deploy
+
+# Deployment of the remote server is done by a separate private repository. A push to
+# dev-release asks it, through repository_dispatch, to build and deploy that commit.
+#
+# Secrets (repository secrets, so their values are masked in logs):
+#   DEPLOY_REPOSITORY      owner/name of the repository that deploys
+#   DEPLOY_DISPATCH_TOKEN  fine-grained token with access to that repository only
+#                          (Contents: read and write, which repository_dispatch requires)
+#
+# No pull_request trigger: pull requests into dev-release are checked by ci.yml.
+on:
+  push:
+    branches:
+      - dev-release
+
+permissions: {}
+
+concurrency:
+  group: request-deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    # Forks have no secrets and nothing to deploy.
+    if: github.repository == 'inavi-systems/inavi-api-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Send deploy request
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+          DEPLOY_REPOSITORY: ${{ secrets.DEPLOY_REPOSITORY }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$DEPLOY_REPOSITORY" ]; then
+            echo "::error::DEPLOY_DISPATCH_TOKEN and DEPLOY_REPOSITORY secrets must both be set"
+            exit 1
+          fi
+          case "$DEPLOY_REPOSITORY" in
+            */*) ;;
+            *)
+              echo "::error::DEPLOY_REPOSITORY must be owner/name"
+              exit 1
+              ;;
+          esac
+          jq -n --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" \
+            '{event_type: "deploy-dev", client_payload: {sha: $sha, ref: $ref}}' |
+            gh api --method POST "repos/$DEPLOY_REPOSITORY/dispatches" --input - --silent
+          echo "Deploy requested for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
