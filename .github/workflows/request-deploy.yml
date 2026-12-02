@@ -1,37 +1,50 @@
-name: Request dev deploy
+name: Request deploy
 
-# Deployment of the remote server is done by a separate private repository. A push to
-# dev-release asks it, through repository_dispatch, to build and deploy that commit.
+# Deployment of the remote server is done by a separate private repository. This workflow only
+# asks it, through repository_dispatch, to deploy a commit:
+#   - a push to dev-release requests a dev deploy of that commit (event_type deploy-dev);
+#   - a manual run with a release tag (vX.Y.Z) requests a production deploy of the commit the
+#     tag points to (event_type deploy-prod). The tag must be on main. The branch the manual run
+#     is started from does not matter.
+# client_payload is { sha: <40-character commit>, ref: <full ref> }.
 #
 # Secrets (repository secrets, so their values are masked in logs):
 #   DEPLOY_REPOSITORY      owner/name of the repository that deploys
 #   DEPLOY_DISPATCH_TOKEN  fine-grained token with access to that repository only
 #                          (Contents: read and write, which repository_dispatch requires)
 #
-# No pull_request trigger: pull requests into dev-release are checked by ci.yml.
+# No pull_request trigger: pull requests are checked by ci.yml.
 on:
   push:
     branches:
       - dev-release
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to deploy to production (vX.Y.Z, must be on main)'
+        required: true
+        type: string
 
 permissions: {}
 
-concurrency:
-  group: request-deploy-dev
-  cancel-in-progress: false
-
 jobs:
-  dispatch:
+  request-dev:
     # Forks have no secrets and nothing to deploy.
-    if: github.repository == 'inavi-systems/inavi-api-mcp'
+    if: github.repository == 'inavi-systems/inavi-api-mcp' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: request-deploy-dev
+      cancel-in-progress: false
 
     steps:
       - name: Send deploy request
         env:
           GH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
           DEPLOY_REPOSITORY: ${{ secrets.DEPLOY_REPOSITORY }}
+          EVENT_TYPE: deploy-dev
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_REF: ${{ github.ref }}
         run: |
           if [ -z "$GH_TOKEN" ] || [ -z "$DEPLOY_REPOSITORY" ]; then
             echo "::error::DEPLOY_DISPATCH_TOKEN and DEPLOY_REPOSITORY secrets must both be set"
@@ -44,7 +57,75 @@ jobs:
               exit 1
               ;;
           esac
-          jq -n --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" \
-            '{event_type: "deploy-dev", client_payload: {sha: $sha, ref: $ref}}' |
+          jq -n --arg type "$EVENT_TYPE" --arg sha "$DEPLOY_SHA" --arg ref "$DEPLOY_REF" \
+            '{event_type: $type, client_payload: {sha: $sha, ref: $ref}}' |
             gh api --method POST "repos/$DEPLOY_REPOSITORY/dispatches" --input - --silent
-          echo "Deploy requested for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Dev deploy requested for $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  request-prod:
+    if: github.repository == 'inavi-systems/inavi-api-mcp' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    concurrency:
+      group: request-deploy-prod
+      cancel-in-progress: false
+
+    steps:
+      # The input reaches the shell only through env, never through an expression in the script.
+      - name: Validate the tag format
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::tag must look like vX.Y.Z"
+            exit 1
+          fi
+
+      # Full history and tags, to resolve the tag and check it against main.
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! SHA=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}"); then
+            echo "::error::tag $TAG does not exist"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::tag $TAG points to a commit that is not on main"
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Send deploy request
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+          DEPLOY_REPOSITORY: ${{ secrets.DEPLOY_REPOSITORY }}
+          EVENT_TYPE: deploy-prod
+          DEPLOY_SHA: ${{ steps.tag.outputs.sha }}
+          DEPLOY_REF: ${{ steps.tag.outputs.ref }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$DEPLOY_REPOSITORY" ]; then
+            echo "::error::DEPLOY_DISPATCH_TOKEN and DEPLOY_REPOSITORY secrets must both be set"
+            exit 1
+          fi
+          case "$DEPLOY_REPOSITORY" in
+            */*) ;;
+            *)
+              echo "::error::DEPLOY_REPOSITORY must be owner/name"
+              exit 1
+              ;;
+          esac
+          jq -n --arg type "$EVENT_TYPE" --arg sha "$DEPLOY_SHA" --arg ref "$DEPLOY_REF" \
+            '{event_type: $type, client_payload: {sha: $sha, ref: $ref}}' |
+            gh api --method POST "repos/$DEPLOY_REPOSITORY/dispatches" --input - --silent
+          echo "Production deploy requested for $DEPLOY_REF ($DEPLOY_SHA)" >> "$GITHUB_STEP_SUMMARY"
