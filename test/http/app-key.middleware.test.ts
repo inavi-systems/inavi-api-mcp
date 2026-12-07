@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { AppKeyContext } from '@/context/app-key.context';
-import { AppKeyMiddleware } from '@/http/middleware/app-key.middleware';
+import { AppKeyMiddleware, SUSPENDED_APP_MESSAGE } from '@/http/middleware/app-key.middleware';
 import type { AppKeyService } from '@/http/services/app-key.service';
 
 const delay = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -53,5 +53,31 @@ describe('AppKeyMiddleware', () => {
     await request(appWith(appKeyContext)).post('/mcp').set('x-app-id', '1');
 
     expect(() => appKeyContext.current()).toThrow();
+  });
+
+  it('runs a suspended app request without a key, ignoring the default key', async () => {
+    const appKeyContext = new AppKeyContext();
+    appKeyContext.useDefault('default-key');
+    const appKeyService = {
+      resolve: async () => ({ status: 'suspended' as const }),
+    } as unknown as AppKeyService;
+    const middleware = new AppKeyMiddleware(appKeyService, appKeyContext, 'https://example.com/m');
+    const app = express();
+    app.use(express.json());
+    app.post('/mcp', fakeAuth, middleware.handle, (_incoming: Request, response: Response) => {
+      try {
+        response.json({ appKey: appKeyContext.current() });
+      } catch (error) {
+        response.json({ error: (error as Error).message });
+      }
+    });
+
+    const response = await request(app)
+      .post('/mcp')
+      .set('x-app-id', '1')
+      .send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ error: SUSPENDED_APP_MESSAGE });
   });
 });

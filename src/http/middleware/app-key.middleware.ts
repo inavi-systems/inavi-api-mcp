@@ -11,7 +11,7 @@ export const SUSPENDED_APP_MESSAGE =
   'need to reconnect (re-authorize) the INAVI Maps connector and choose another app, or resume ' +
   'the app in the INAVI Maps console.';
 
-/** Covers both a deleted and a suspended app; the client authorizes again either way. */
+/** For an app that no longer exists; the client authorizes again and the user picks another. */
 const UNAVAILABLE_APP_DESCRIPTION = 'The selected app is no longer available';
 
 /**
@@ -35,6 +35,12 @@ function toolCallIdOf(body: unknown): string | number | undefined {
  *
  * A separate step from token verification because a lookup failure answers 503 and a suspended
  * app answers a tool error, which the SDK's `requireBearerAuth` cannot return.
+ *
+ * A suspended app keeps its connection: requests other than tool calls (initialize, tools/list,
+ * resources) need no key and go on as usual, and only tool calls fail with
+ * `SUSPENDED_APP_MESSAGE`. A 401 would not reach the user: clients send initialize and
+ * tools/list before every tool call, so they would stop there and show only a generic sign-in
+ * error.
  */
 export class AppKeyMiddleware {
   constructor(
@@ -58,10 +64,8 @@ export class AppKeyMiddleware {
       return;
     }
     if (result.status === 'suspended') {
-      // A tool call answers with a tool error so the model can tell the user why maps stopped;
-      // a 401 in the middle of a conversation may reach the user only as a generic connection
-      // error. The app's JSON parser has already parsed the body; anything that is not a single
-      // tools/call falls through to the 401 below.
+      // The app's JSON parser has already parsed the body. A single tools/call is answered here
+      // without reaching the MCP server.
       const id = toolCallIdOf(request.body);
       if (id !== undefined) {
         // JSON, like the stateless transport (enableJsonResponse) answers every request.
@@ -72,8 +76,13 @@ export class AppKeyMiddleware {
         });
         return;
       }
+      // Everything else, including batches and bodies that are not JSON-RPC, goes on with no key
+      // bound: the transport answers malformed bodies itself, and a tool call inside a batch
+      // fails with the same message when it reads the key.
+      this.appKeyContext.runWithoutKey(SUSPENDED_APP_MESSAGE, next);
+      return;
     }
-    if (result.status === 'not-found' || result.status === 'suspended') {
+    if (result.status === 'not-found') {
       // invalid_token makes the client authorize again and pick another app.
       response
         .status(401)
