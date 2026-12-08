@@ -139,38 +139,67 @@ describe('remote MCP endpoint', () => {
       });
     });
 
-    it.each([
-      ['initialize', INITIALIZE],
-      ['tools/list', { jsonrpc: '2.0', id: 2, method: 'tools/list' }],
-      ['a tools/call notification without an id', { ...TOOL_CALL, id: undefined }],
-      ['a batch', [TOOL_CALL]],
-    ])('answers 401 invalid_token to %s for a suspended app', async (_name, body) => {
+    it('serves initialize for a suspended app as usual', async () => {
       const token = await tokens.sign({ claims: { app_id: 'paused' } });
 
       const response = await request(app)
         .post('/mcp')
         .set(MCP_HEADERS)
+        .auth(token, { type: 'bearer' })
+        .send(INITIALIZE);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ jsonrpc: '2.0', id: 1, result: { serverInfo: {} } });
+    });
+
+    it('serves tools/list for a suspended app as usual', async () => {
+      const token = await tokens.sign({ claims: { app_id: 'paused' } });
+
+      const response = await request(app)
+        .post('/mcp')
+        .set(MCP_HEADERS)
+        .auth(token, { type: 'bearer' })
+        .send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.result.tools.length).toBeGreaterThan(0);
+    });
+
+    it('answers a tools/call inside a batch for a suspended app with the same tool error', async () => {
+      const token = await tokens.sign({ claims: { app_id: 'paused' } });
+
+      const response = await request(app)
+        .post('/mcp')
+        .set(MCP_HEADERS)
+        .auth(token, { type: 'bearer' })
+        .send([TOOL_CALL]);
+
+      expect(response.status).toBe(200);
+      // The transport may answer a one-message batch with the bare response.
+      expect([response.body].flat()).toEqual([
+        {
+          jsonrpc: '2.0',
+          id: 'call-7',
+          result: { content: [{ type: 'text', text: SUSPENDED_APP_MESSAGE }], isError: true },
+        },
+      ]);
+    });
+
+    it.each([
+      ['a tools/call notification without an id', { ...TOOL_CALL, id: undefined }],
+      ['a body that is not JSON', 'tools/call'],
+    ])('never answers 401 to %s for a suspended app', async (_name, body) => {
+      const token = await tokens.sign({ claims: { app_id: 'paused' } });
+
+      const response = await request(app)
+        .post('/mcp')
+        .set(MCP_HEADERS)
+        .set('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json')
         .auth(token, { type: 'bearer' })
         .send(body);
 
-      expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({ error: 'invalid_token' });
-      expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
-      expect(response.headers['www-authenticate']).toContain(`resource_metadata="${METADATA_URL}"`);
-    });
-
-    it('answers 401 invalid_token to a body that is not JSON for a suspended app', async () => {
-      const token = await tokens.sign({ claims: { app_id: 'paused' } });
-
-      const response = await request(app)
-        .post('/mcp')
-        .set(MCP_HEADERS)
-        .set('Content-Type', 'text/plain')
-        .auth(token, { type: 'bearer' })
-        .send('tools/call');
-
-      expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({ error: 'invalid_token' });
+      expect(response.status).not.toBe(401);
+      expect(response.headers['www-authenticate']).toBeUndefined();
     });
 
     it('answers 503 when the app key lookup fails', async () => {
@@ -282,6 +311,21 @@ describe('remote MCP endpoint', () => {
 
       const result = await client.callTool({ name: 'get_map_config', arguments: {} });
 
+      expect(result).toEqual({
+        content: [{ type: 'text', text: SUSPENDED_APP_MESSAGE }],
+        isError: true,
+      });
+      await client.close();
+    });
+
+    it('lets the SDK client connect and list tools for a suspended app, then fails tool calls', async () => {
+      suspendedAppIds.add('2001');
+      const client = await connect('2001');
+
+      const { tools } = await client.listTools();
+      const result = await client.callTool({ name: 'get_map_config', arguments: {} });
+
+      expect(tools.length).toBeGreaterThan(0);
       expect(result).toEqual({
         content: [{ type: 'text', text: SUSPENDED_APP_MESSAGE }],
         isError: true,
