@@ -1,5 +1,5 @@
 import { icon } from '../shared/icons';
-import type { InaviBounds, InaviMap } from '../map/inavi';
+import type { InaviBounds, InaviGestureEventType, InaviMap, InaviMapEvent } from '../map/inavi';
 
 /**
  * "Search this area again": a pill button floating at the bottom center of the map.
@@ -28,10 +28,52 @@ const EDGE_TOLERANCE = 0.1;
  * and the fit animation can end late when the frame is not painted yet. A timer after mounting
  * cannot cover those, and the button then showed right after the results appeared.
  *
- * A `moveend` within this long after the last pointer, wheel or key input on the map belongs to
- * that input. It covers the glide after a drag and the easing after a wheel zoom.
+ * The map's own gesture events are the main signal: the SDK fires them only for input it handled,
+ * so they arrive even when it keeps the browser events to itself. Browser input on the map is a
+ * second signal for anything the SDK does not report as a gesture (its zoom buttons, keys).
+ *
+ * A gesture marks **the next `moveend` that ends it**, however long the glide after a fling
+ * takes. The mark is used up by that `moveend`, not by a clock.
  */
-const USER_INPUT_GRACE_MS = 1500;
+
+/**
+ * A mark this old no longer belongs to any move. Only guards against a click that moved nothing
+ * leaving a mark behind for a later move made by code.
+ */
+const STALE_GESTURE_MS = 5000;
+
+/** SDK events that only the user's hands fire. */
+const GESTURE_EVENTS: readonly InaviGestureEventType[] = [
+  'dragstart',
+  'drag',
+  'dragend',
+  'wheel',
+  'dblclick',
+  'touchmove',
+];
+
+/**
+ * SDK events that fire for moves made by code too. Only those carrying the browser event behind
+ * them (`originalEvent`) came from the user.
+ */
+const START_EVENTS: readonly InaviGestureEventType[] = [
+  'movestart',
+  'zoomstart',
+  'rotatestart',
+  'tiltstart',
+];
+
+/** Browser input that starts a gesture on the map. */
+const PRESS_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'wheel', 'keydown'] as const;
+
+/** Browser input that ends one. Listened on the whole window: a drag can end outside the map. */
+const RELEASE_EVENTS = [
+  'pointerup',
+  'pointercancel',
+  'mouseup',
+  'touchend',
+  'touchcancel',
+] as const;
 
 /**
  * Input on these does not move the map by hand. The rail's fullscreen button resizes the map,
@@ -81,35 +123,63 @@ export function mountResearchButton(
 
   let base = map.getBounds();
 
-  // Pointer events cover mouse, pen and touch. Listened in the capture phase on the container, so
-  // they arrive before the SDK's own handlers on the canvas and its zoom buttons.
-  const pressedPointers = new Set<number>();
-  let lastInputAt = Number.NEGATIVE_INFINITY;
+  /** A gesture happened that no `moveend` has used up yet. */
+  let pending = false;
+  let lastGestureAt = Number.NEGATIVE_INFINITY;
+  /** The SDK reports a drag in progress. */
+  let dragging = false;
+  /** A press on the map has not been released yet. */
+  let pressed = false;
 
-  const onMap = (event: Event): boolean =>
-    !(event.target instanceof Element && event.target.closest(NON_MAP_INPUT));
+  const onMap = (target: EventTarget | null | undefined): boolean =>
+    target instanceof Node &&
+    host.contains(target) &&
+    !(target instanceof Element && target.closest(NON_MAP_INPUT));
 
-  const onPress = (event: PointerEvent): void => {
-    if (!onMap(event)) return;
-    pressedPointers.add(event.pointerId);
-    lastInputAt = Date.now();
-  };
-  // Listened on the window: a drag can end outside the map.
-  const onRelease = (event: PointerEvent): void => {
-    if (!pressedPointers.delete(event.pointerId)) return;
-    lastInputAt = Date.now();
-  };
-  const onInput = (event: Event): void => {
-    if (onMap(event)) lastInputAt = Date.now();
+  const mark = (): void => {
+    pending = true;
+    lastGestureAt = Date.now();
   };
 
-  const userMoving = (): boolean =>
-    pressedPointers.size > 0 || Date.now() - lastInputAt < USER_INPUT_GRACE_MS;
+  // SDK events. A payload without a browser event is trusted, as the SDK fired it for a gesture.
+  const onGesture = (event?: InaviMapEvent): void => {
+    const target = event?.originalEvent?.target;
+    if (target && !onMap(target)) return;
+    mark();
+  };
+  const onStart = (event?: InaviMapEvent): void => {
+    if (event?.originalEvent) onGesture(event);
+  };
+  const onDragStart = (): void => {
+    dragging = true;
+  };
+  const onDragEnd = (): void => {
+    dragging = false;
+  };
+
+  // Browser events, in the capture phase on the window, so handlers on the map's elements cannot
+  // stop them first. Listeners the SDK itself puts on the window still can; the SDK events cover that.
+  const onPress = (event: Event): void => {
+    if (!onMap(event.target)) return;
+    if (event.type !== 'wheel' && event.type !== 'keydown') pressed = true;
+    mark();
+  };
+  const onRelease = (): void => {
+    if (!pressed) return;
+    pressed = false;
+    mark();
+  };
+
+  const userMoved = (): boolean => pending && Date.now() - lastGestureAt < STALE_GESTURE_MS;
 
   // **Only `moveend`.** Also reacting during `move` would make the button flicker throughout a
   // drag.
-  const settle = (): void => {
-    if (!userMoving()) {
+  const settle = (event?: InaviMapEvent): void => {
+    // A `moveend` carrying a browser event was ended by the user's hand.
+    const byUser = userMoved() || event?.originalEvent !== undefined;
+    // While the hand is still on the map, more of the same gesture follows.
+    if (!dragging && !pressed) pending = false;
+    if (!byUser) {
       // Not the user's move: the new view becomes the baseline. Once shown, the button stays until
       // the user moves back or presses it; a resize alone does not hide it.
       if (!button.classList.contains(MOVED_CLASS)) base = map.getBounds();
@@ -118,21 +188,40 @@ export function mountResearchButton(
     button.classList.toggle(MOVED_CLASS, leftArea(base, map));
   };
 
-  host.addEventListener('pointerdown', onPress, true);
-  host.addEventListener('wheel', onInput, { capture: true, passive: true });
-  host.addEventListener('keydown', onInput, true);
-  window.addEventListener('pointerup', onRelease, true);
-  window.addEventListener('pointercancel', onRelease, true);
+  const capture = { capture: true, passive: true };
+  GESTURE_EVENTS.forEach((type) => {
+    map.on(type, onGesture);
+  });
+  START_EVENTS.forEach((type) => {
+    map.on(type, onStart);
+  });
+  map.on('dragstart', onDragStart);
+  map.on('dragend', onDragEnd);
+  PRESS_EVENTS.forEach((type) => {
+    window.addEventListener(type, onPress, capture);
+  });
+  RELEASE_EVENTS.forEach((type) => {
+    window.addEventListener(type, onRelease, capture);
+  });
   map.on('moveend', settle);
 
   return {
     destroy(): void {
       map.off('moveend', settle);
-      host.removeEventListener('pointerdown', onPress, true);
-      host.removeEventListener('wheel', onInput, true);
-      host.removeEventListener('keydown', onInput, true);
-      window.removeEventListener('pointerup', onRelease, true);
-      window.removeEventListener('pointercancel', onRelease, true);
+      GESTURE_EVENTS.forEach((type) => {
+        map.off(type, onGesture);
+      });
+      START_EVENTS.forEach((type) => {
+        map.off(type, onStart);
+      });
+      map.off('dragstart', onDragStart);
+      map.off('dragend', onDragEnd);
+      PRESS_EVENTS.forEach((type) => {
+        window.removeEventListener(type, onPress, capture);
+      });
+      RELEASE_EVENTS.forEach((type) => {
+        window.removeEventListener(type, onRelease, capture);
+      });
       button.remove();
     },
   };
