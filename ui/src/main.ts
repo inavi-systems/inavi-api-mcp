@@ -3,7 +3,7 @@ import { applyHostFonts, applyHostStyleVariables } from '@modelcontextprotocol/e
 import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps';
 import { app } from './host/app-instance';
 import { shouldShowMap, type ToolPayload } from './shared/payload';
-import { setLastToolArguments } from './host/tool-context';
+import { nonEmptyArguments, readToolInput, setLastToolArguments } from './host/tool-context';
 import { setHostTheme } from './map/theme';
 import { noteHostDisplayMode } from './host/display-mode';
 import { refreshMapRail } from './rail/map-rail';
@@ -33,12 +33,19 @@ function applyHostTheme(context: McpUiHostContext | undefined): void {
 
 // Responses lack the search conditions. Drawing the radius/area requires the request arguments.
 app.ontoolinput = (params) => {
-  setLastToolArguments(params.arguments);
+  // An empty or missing set must not erase arguments already taken from a result (tool-context.ts).
+  const args = nonEmptyArguments(params.arguments);
+  if (args) setLastToolArguments(args);
   // Show that we are waiting for the result. This also shows what a cancel will clear.
   handleToolInput();
 };
 
 app.ontoolresult = (params) => {
+  // The server echoes the call's arguments here. Some hosts never send the tool-input
+  // notification, and without arguments re-calls go out empty and no search area is drawn.
+  const echoed = readToolInput(params._meta);
+  if (echoed) setLastToolArguments(echoed);
+
   // All tools reference the same resource, so the template appears even for intermediate lookups.
   // Check the display flag the server sent and skip drawing the map when it is off.
   if (!shouldShowMap(params._meta)) {

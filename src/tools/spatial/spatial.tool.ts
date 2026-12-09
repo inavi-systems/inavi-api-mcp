@@ -91,7 +91,8 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(boundaryDataSchema, 'Administrative boundary'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, includeCoords, query, level }) => {
+    async (input) => {
+      const { showMap, includeCoords, query, level } = input;
       const raw = await spatialClient.getAdminBoundary({ query, mode: LEVEL_MODE[level] });
       const envelope = toDataEnvelope(raw, 'rename');
 
@@ -101,7 +102,7 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
         ? { body: envelope, coords: undefined }
         : splitPolygonCoords(envelope);
 
-      return toolResult(body, { kind: 'boundary', showMap, polygonCoords: coords });
+      return toolResult(body, { input, kind: 'boundary', showMap, polygonCoords: coords });
     },
   );
 }

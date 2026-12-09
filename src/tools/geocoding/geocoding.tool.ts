@@ -30,9 +30,10 @@ export function registerGeocodeAddressTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(geocodeDataSchema, 'Geocoding results'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, ...params }) => {
+    async (input) => {
+      const { showMap, ...params } = input;
       const raw = await geocodingClient.geocodeAddress(params);
-      return toolResult(toDataEnvelope(raw, 'rename'), { kind: 'geocode', showMap });
+      return toolResult(toDataEnvelope(raw, 'rename'), { input, kind: 'geocode', showMap });
     },
   );
 }
@@ -56,9 +57,10 @@ export function registerReverseGeocodeTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(reverseGeocodeDataSchema, 'Reverse geocoding result'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, ...params }) => {
+    async (input) => {
+      const { showMap, ...params } = input;
       const raw = await geocodingClient.reverseGeocode(params);
-      return toolResult(toDataEnvelope(raw, 'rename'), { kind: 'reverse', showMap });
+      return toolResult(toDataEnvelope(raw, 'rename'), { input, kind: 'reverse', showMap });
     },
   );
 }

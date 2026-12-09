@@ -49,18 +49,19 @@ export function registerFindRouteTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(routeDataSchema, 'Driving route'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({
-      showMap,
-      includeCoords,
-      option,
-      departAt,
-      arriveAt,
-      compareNearby,
-      vias,
-      startPlace,
-      endPlace,
-      ...rest
-    }) => {
+    async (input) => {
+      const {
+        showMap,
+        includeCoords,
+        option,
+        departAt,
+        arriveAt,
+        compareNearby,
+        vias,
+        startPlace,
+        endPlace,
+        ...rest
+      } = input;
       const raw = await callRouteApi({
         option,
         departAt,
@@ -82,6 +83,7 @@ export function registerFindRouteTool(server: McpServer): void {
         : splitPathCoords(envelope);
 
       return toolResult(body, {
+        input,
         kind: 'route',
         showMap,
         routeCoords: coords,
