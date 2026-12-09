@@ -42,10 +42,11 @@ let canvas: HTMLElement;
 
 beforeEach(() => {
   document.body.innerHTML =
-    '<div id="map-host"><div id="map"></div><div class="map-rail"><button>rail</button></div></div>';
+    '<div id="map-host"><div id="map"><div class="inavi-ctrl"><button class="zoom-in">+</button></div></div>' +
+    '<div class="map-rail"><button>rail</button></div></div>';
   host = document.getElementById('map-host') as HTMLElement;
   canvas = document.getElementById('map') as HTMLElement;
-  // Only moves right after user input count (research-button.ts).
+  // Stale gesture marks expire on the clock (research-button.ts).
   vi.useFakeTimers();
 });
 
@@ -53,27 +54,49 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+type Fake = ReturnType<typeof createFakeInavi>;
+
 const button = () => document.querySelector<HTMLElement>('.research-button');
 const visible = () => button()?.classList.contains('is-visible') ?? false;
 
 const pointer = (target: EventTarget, type: string) =>
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1 }));
 
-/** The user drags the map to `next`: press, the map moves, release. */
-const drag = (fake: ReturnType<typeof createFakeInavi>, next: InaviBounds) => {
-  pointer(canvas, 'pointerdown');
+/**
+ * A payload carrying the browser event behind it (`originalEvent`). The event is not dispatched,
+ * so only the SDK path sees it, unless `at` gives an element to dispatch it on.
+ */
+const original = (type: string, at?: HTMLElement) => {
+  const event = new MouseEvent(type, { bubbles: true });
+  at?.dispatchEvent(event);
+  return { originalEvent: event };
+};
+
+/** The user drags the map to `next`, as the SDK reports it: drag events, then `moveend`. */
+const drag = (fake: Fake, next: InaviBounds) => {
+  fake.emit('dragstart', original('mousedown'));
+  fake.emit('movestart', original('mousedown'));
+  fake.emit('drag', original('mousemove'));
+  fake.emit('dragend', original('mouseup'));
   fake.moveMap(next);
-  pointer(window, 'pointerup');
 };
 
 /** The user zooms with the wheel; the map settles after easing. */
-const wheel = (fake: ReturnType<typeof createFakeInavi>, next: InaviBounds) => {
-  canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+const wheel = (fake: Fake, next: InaviBounds) => {
+  fake.emit('wheel', original('wheel'));
+  fake.emit('zoomstart', original('wheel'));
   vi.advanceTimersByTime(300);
   fake.moveMap(next);
 };
 
-/** Long enough that no user input is still in effect. */
+/** A move made by code (fit, resize, list focus): start events carry no browser event. */
+const programmatic = (fake: Fake, next: InaviBounds) => {
+  fake.emit('movestart', { target: fake.map });
+  fake.emit('zoomstart', { target: fake.map });
+  fake.moveMap(next);
+};
+
+/** Long enough that no gesture mark is still in effect. */
 const idle = () => vi.advanceTimersByTime(5000);
 
 describe('mountResearchButton', () => {
@@ -91,7 +114,7 @@ describe('mountResearchButton', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
 
-    fake.moveMap(MOVED);
+    programmatic(fake, MOVED);
 
     expect(visible()).toBe(false);
   });
@@ -103,7 +126,7 @@ describe('mountResearchButton', () => {
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
     idle();
 
-    fake.moveMap(ZOOMED_OUT);
+    programmatic(fake, ZOOMED_OUT);
 
     expect(visible()).toBe(false);
   });
@@ -135,17 +158,86 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(true);
   });
 
-  it('counts the glide that ends shortly after the drag is released', () => {
+  it('counts the glide after a fling, however long it takes to end', () => {
+    // The `moveend` of a fling lands when the glide stops, which can be well after release.
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    fake.emit('dragstart', original('mousedown'));
+    fake.emit('drag', original('mousemove'));
+    fake.emit('dragend', original('mouseup'));
+    vi.advanceTimersByTime(3000);
+    fake.moveMap(MOVED);
+
+    expect(visible()).toBe(true);
+  });
+
+  it('counts a drag even when the browser events never reach the window', () => {
+    // The SDK may keep pointer, mouse and touch events to itself. Its own drag events still fire.
+    const fake = createFakeInavi();
+    const swallow = (event: Event) => {
+      event.stopImmediatePropagation();
+    };
+    const types = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'wheel'];
+    types.forEach((type) => {
+      window.addEventListener(type, swallow, true);
+    });
+    try {
+      mountResearchButton(host, fake.map, { onClick: vi.fn() });
+      idle();
+
+      pointer(canvas, 'pointerdown');
+      fake.emit('dragstart', original('mousedown', canvas));
+      fake.emit('drag', original('mousemove', canvas));
+      fake.emit('dragend', original('mouseup', canvas));
+      pointer(window, 'pointerup');
+      fake.moveMap(MOVED);
+
+      expect(visible()).toBe(true);
+    } finally {
+      types.forEach((type) => {
+        window.removeEventListener(type, swallow, true);
+      });
+    }
+  });
+
+  it('counts a drag seen only through browser input on the map', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
     idle();
 
     pointer(canvas, 'pointerdown');
-    pointer(window, 'pointerup');
-    vi.advanceTimersByTime(800);
     fake.moveMap(MOVED);
+    pointer(window, 'pointerup');
 
     expect(visible()).toBe(true);
+  });
+
+  it('does not count a move made by code right after a user move ended', () => {
+    // The gesture's mark is used up by the `moveend` that ends it.
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+    drag(fake, NUDGED);
+
+    programmatic(fake, ZOOMED_OUT);
+
+    expect(visible()).toBe(false);
+  });
+
+  it('does not count a move made by code long after a gesture that moved nothing', () => {
+    // A click on the map leaves a mark with no `moveend` to use it up.
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+    pointer(canvas, 'pointerdown');
+    pointer(window, 'pointerup');
+    idle();
+
+    programmatic(fake, ZOOMED_OUT);
+
+    expect(visible()).toBe(false);
   });
 
   it('appears when the user zooms with the wheel', () => {
@@ -158,6 +250,65 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(true);
   });
 
+  it('appears when the user zooms with a double click', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    fake.emit('dblclick', original('dblclick'));
+    fake.emit('zoomstart', original('dblclick'));
+    fake.moveMap(ZOOMED_OUT);
+
+    expect(visible()).toBe(true);
+  });
+
+  it('appears when the user pinches to zoom', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    fake.emit('touchmove', original('touchmove'));
+    fake.emit('zoomstart', original('touchmove'));
+    fake.moveMap(ZOOMED_OUT);
+
+    expect(visible()).toBe(true);
+  });
+
+  it('appears when the user presses the zoom buttons on the map', () => {
+    // Whether the SDK tags this zoom with a browser event is not documented; the press counts.
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    const zoomIn = host.querySelector('.zoom-in') as HTMLElement;
+    pointer(zoomIn, 'pointerdown');
+    pointer(window, 'pointerup');
+    programmatic(fake, ZOOMED_OUT);
+
+    expect(visible()).toBe(true);
+  });
+
+  it('counts a move end that carries a browser event', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    fake.moveMap(MOVED, original('mouseup'));
+
+    expect(visible()).toBe(true);
+  });
+
+  it('counts a zoom start that carries a browser event', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    fake.emit('zoomstart', original('click'));
+    fake.moveMap(ZOOMED_OUT);
+
+    expect(visible()).toBe(true);
+  });
+
   it('does not count a resize from the rail fullscreen button as a user move', () => {
     // Pressing fullscreen changes the bounds, but the user did not move the map.
     const fake = createFakeInavi();
@@ -166,8 +317,25 @@ describe('mountResearchButton', () => {
 
     const railButton = host.querySelector('.map-rail button') as HTMLElement;
     pointer(railButton, 'pointerdown');
+    // Should the SDK also report input over its control area, it is not a map gesture.
+    fake.emit('wheel', original('wheel', railButton));
     pointer(window, 'pointerup');
-    fake.moveMap(ZOOMED_OUT);
+    programmatic(fake, ZOOMED_OUT);
+
+    expect(visible()).toBe(false);
+  });
+
+  it('does not count focusing a list item outside the map', () => {
+    // The result list sits beside the map; picking an item flies the map there.
+    const fake = createFakeInavi();
+    const item = document.createElement('li');
+    document.body.append(item);
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    pointer(item, 'pointerdown');
+    pointer(window, 'pointerup');
+    programmatic(fake, MOVED);
 
     expect(visible()).toBe(false);
   });
@@ -179,7 +347,7 @@ describe('mountResearchButton', () => {
     drag(fake, MOVED);
     idle();
 
-    fake.moveMap(ZOOMED_OUT);
+    programmatic(fake, ZOOMED_OUT);
 
     expect(visible()).toBe(true);
   });
@@ -239,6 +407,7 @@ describe('mountResearchButton', () => {
 
     expect(button()).toBeNull();
     expect(fake.moveHandlers.size).toBe(0);
+    expect(fake.eventListenerCount()).toBe(0);
   });
 
   it('mounting twice still yields one button', () => {

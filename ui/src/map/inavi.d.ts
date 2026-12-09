@@ -32,6 +32,29 @@ export interface InaviMapMouseEvent {
   lngLat: InaviLngLat;
 }
 
+/**
+ * Map events that come from the user's hands, as listed in the SDK reference for `Map#on`.
+ * `movestart` and the `*start` events also fire for code-driven moves; tell them apart by
+ * `originalEvent`.
+ */
+export type InaviGestureEventType =
+  | 'dragstart'
+  | 'drag'
+  | 'dragend'
+  | 'wheel'
+  | 'dblclick'
+  | 'touchmove'
+  | 'movestart'
+  | 'zoomstart'
+  | 'rotatestart'
+  | 'tiltstart';
+
+/** Callback argument of map events (`EventPayload` in the SDK reference). */
+export interface InaviMapEvent {
+  /** The browser event behind it. Optional in the reference. */
+  originalEvent?: Event;
+}
+
 export interface InaviMap {
   getCenter(): InaviLngLat;
   getZoom(): number;
@@ -40,8 +63,10 @@ export interface InaviMap {
   on(event: 'click', handler: (e: InaviMapMouseEvent) => void): void;
   off(event: 'click', handler: (e: InaviMapMouseEvent) => void): void;
   /** After the map finishes moving. Not fired while dragging (unlike `move`). */
-  on(event: 'moveend', handler: () => void): void;
-  off(event: 'moveend', handler: () => void): void;
+  on(event: 'moveend', handler: (e?: InaviMapEvent) => void): void;
+  off(event: 'moveend', handler: (e?: InaviMapEvent) => void): void;
+  on(event: InaviGestureEventType, handler: (e: InaviMapEvent) => void): void;
+  off(event: InaviGestureEventType, handler: (e: InaviMapEvent) => void): void;
   flyTo(center: PositionLike, options?: { zoom?: number; duration?: number }): void;
   fitCoordinates(
     coordinates: LngLatLike[],

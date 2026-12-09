@@ -54,6 +54,8 @@ export function createFakeInavi() {
   const mapHandlers = new Map<string, (e: InaviMapMouseEvent) => void>();
   /** Map move handlers. They take no arguments, so they are kept apart from click handlers. */
   const moveHandlers = new Set<() => void>();
+  /** Other map events (`dragstart`, `zoomstart` …). Several listeners per event are allowed. */
+  const eventHandlers = new Map<string, Set<(e: unknown) => void>>();
   const fitCalls: LngLatLike[][] = [];
   const infoWindowContents: string[] = [];
   const infoWindowPositions: PositionLike[] = [];
@@ -79,11 +81,21 @@ export function createFakeInavi() {
         moveHandlers.add(handler as unknown as () => void);
         return;
       }
+      if (event !== 'click') {
+        const handlers = eventHandlers.get(event) ?? new Set();
+        handlers.add(handler as (e: unknown) => void);
+        eventHandlers.set(event, handlers);
+        return;
+      }
       mapHandlers.set(event, handler);
     },
     off: (event: string, handler?: (e: InaviMapMouseEvent) => void) => {
       if (event === 'moveend') {
         moveHandlers.delete(handler as unknown as () => void);
+        return;
+      }
+      if (event !== 'click') {
+        eventHandlers.get(event)?.delete(handler as (e: unknown) => void);
         return;
       }
       mapHandlers.delete(event);
@@ -182,14 +194,26 @@ export function createFakeInavi() {
     shapes,
     clusterHandlers,
     mapHandlers,
-    /** Pretends the map finished moving. Given an area, moves there first, then notifies. */
-    moveMap: (next?: InaviBounds) => {
+    /**
+     * Pretends the map finished moving. Given an area, moves there first, then notifies with
+     * `payload` (none by default, like a move made by code).
+     */
+    moveMap: (next?: InaviBounds, payload?: unknown) => {
       if (next) view = next;
       moveHandlers.forEach((handler) => {
-        handler();
+        (handler as (e?: unknown) => void)(payload);
       });
     },
     moveHandlers,
+    /** Fires a map event other than `click` and `moveend`, the way the SDK would. */
+    emit: (event: string, payload: unknown = { target: map }) => {
+      eventHandlers.get(event)?.forEach((handler) => {
+        handler(payload);
+      });
+    },
+    /** Number of listeners left on map events other than `click` and `moveend`. */
+    eventListenerCount: () =>
+      [...eventHandlers.values()].reduce((sum, handlers) => sum + handlers.size, 0),
     fitCalls,
     infoWindowContents,
     infoWindowPositions,
