@@ -1,0 +1,107 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * Where the template gets the arguments of the call it shows.
+ *
+ * Some hosts deliver only the tool result, without the tool-input notification. The server
+ * echoes the arguments in the result's `_meta.toolInput`, and the template must take them from
+ * there, or re-search and language change re-call with no `query` and no search circle is drawn.
+ */
+
+type Handlers = {
+  ontoolinput?: (params: { arguments?: Record<string, unknown> }) => void;
+  ontoolresult?: (params: { structuredContent?: unknown; _meta?: Record<string, unknown> }) => void;
+};
+
+const fake = vi.hoisted(() => {
+  const app: Record<string, unknown> & Handlers = {
+    connect: () => Promise.resolve(),
+    getHostContext: () => undefined,
+  };
+  return { app };
+});
+
+vi.mock('../../ui/src/host/app-instance', () => ({ app: fake.app }));
+vi.mock('../../ui/src/render-host', () => ({
+  collapseView: vi.fn(),
+  handleToolCancelled: vi.fn(),
+  handleToolInput: vi.fn(),
+  renderInto: vi.fn(() => Promise.resolve()),
+  setStatus: vi.fn(),
+  teardownView: vi.fn(),
+}));
+vi.mock('../../ui/src/rail/map-rail', () => ({ refreshMapRail: vi.fn() }));
+
+await import('../../ui/src/main');
+const { getSearchArguments, nonEmptyArguments, readToolInput, setLastToolArguments, toSearchArea } =
+  await import('../../ui/src/host/tool-context');
+
+const NEARBY_INPUT = {
+  catecode: '070101',
+  area: 'radius',
+  x1: 127.1,
+  y1: 37.4,
+  radius: 500,
+  reqcount: 20,
+};
+
+function deliverResult(meta: Record<string, unknown>): void {
+  fake.app.ontoolresult?.({
+    structuredContent: { header: { isSuccessful: true }, data: {} },
+    _meta: { kind: 'nearby', showMap: true, ...meta },
+  });
+}
+
+describe('tool arguments without the tool-input notification', () => {
+  beforeEach(() => {
+    setLastToolArguments(undefined);
+  });
+
+  it('takes the arguments echoed in the result, so the search circle can be drawn', () => {
+    deliverResult({ toolInput: NEARBY_INPUT });
+
+    expect(getSearchArguments()).toMatchObject(NEARBY_INPUT);
+    expect(toSearchArea(getSearchArguments())).toEqual({
+      kind: 'circle',
+      center: [127.1, 37.4],
+      radiusKm: 0.5,
+    });
+  });
+
+  it('keeps the query for re-search when only the result arrives', () => {
+    deliverResult({ toolInput: { query: '카페', language: 'ko' } });
+
+    expect(getSearchArguments().query).toBe('카페');
+  });
+
+  it('does not let an empty tool-input notification erase arguments already taken', () => {
+    deliverResult({ toolInput: NEARBY_INPUT });
+    fake.app.ontoolinput?.({ arguments: {} });
+    fake.app.ontoolinput?.({});
+
+    expect(getSearchArguments()).toMatchObject(NEARBY_INPUT);
+  });
+
+  it('still uses the notification when the result carries no echo', () => {
+    fake.app.ontoolinput?.({ arguments: { query: '판교역' } });
+    deliverResult({});
+
+    expect(getSearchArguments().query).toBe('판교역');
+  });
+});
+
+describe('readToolInput / nonEmptyArguments', () => {
+  it('ignores missing, empty and non-object values', () => {
+    expect(readToolInput(undefined)).toBeUndefined();
+    expect(readToolInput({})).toBeUndefined();
+    expect(readToolInput({ toolInput: {} })).toBeUndefined();
+    expect(readToolInput({ toolInput: 'query' })).toBeUndefined();
+    expect(nonEmptyArguments([1])).toBeUndefined();
+    expect(nonEmptyArguments(null)).toBeUndefined();
+  });
+
+  it('returns a non-empty argument object as is', () => {
+    expect(readToolInput({ toolInput: { query: '카페' } })).toEqual({ query: '카페' });
+  });
+});

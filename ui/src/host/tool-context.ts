@@ -5,9 +5,14 @@ import { toNumber } from '../shared/payload';
  * Remembers tool call arguments.
  *
  * The response (raw iNavi) does not say "under what conditions it searched". Drawing the search
- * radius or area on the map needs the request side. The host sends the arguments via
- * `ui/notifications/tool-input` before the tool result, so we keep them
- * (`app.ontoolinput` in main.ts).
+ * radius or area on the map, and every re-call (area re-search, language, paging, options), needs
+ * the request side. Two sources, both kept in main.ts:
+ *
+ * - `ui/notifications/tool-input` (`app.ontoolinput`), sent before the tool result.
+ * - `_meta.toolInput` of the tool result, which the server echoes (`readToolInput`).
+ *
+ * Not every host delivers the notification, or delivers it before the result, so the echo in the
+ * result is the one that always arrives.
  */
 export interface SearchArguments {
   query?: string;
@@ -74,6 +79,22 @@ export function setLastToolArguments(args: Record<string, unknown> | undefined):
 /** Makes template-called arguments the baseline. Called only on success (queries.ts). */
 export function noteTemplateSearch(args: SearchArguments): void {
   activeArguments = { ...args } as Record<string, unknown>;
+}
+
+/**
+ * Arguments the server echoed in the tool result's `_meta.toolInput`. Undefined when absent or
+ * empty, so a missing value never erases arguments that came from the notification.
+ */
+export function readToolInput(
+  meta: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  return nonEmptyArguments(meta?.toolInput);
+}
+
+/** An argument object with at least one key, or undefined. */
+export function nonEmptyArguments(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  return Object.keys(value).length > 0 ? (value as Record<string, unknown>) : undefined;
 }
 
 export function getSearchArguments(): SearchArguments {
