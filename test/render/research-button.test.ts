@@ -8,7 +8,8 @@ import type { InaviBounds } from '../../ui/src/map/inavi';
  * `현재 지도에서 재검색` (search this area): the pill button at the bottom center of the map.
  *
  * It was moved out of the rail's collapsed list. Moving the map and searching again should flow
- * as one action. It appears **when any edge differs from the initial view's four corners**
+ * as one action. It appears **when the user moves the view so that any edge differs from the
+ * initial view's four corners**. Moves the user did not make do not count.
  */
 
 /** View shifted east by a quarter. Unsearched area comes in at the edge. */
@@ -36,11 +37,15 @@ const ZOOMED_OUT: InaviBounds = {
 };
 
 let host: HTMLElement;
+/** Stands in for the SDK's map element (`#map`), which receives the user's input. */
+let canvas: HTMLElement;
 
 beforeEach(() => {
-  document.body.innerHTML = '<div id="map-host"></div>';
+  document.body.innerHTML =
+    '<div id="map-host"><div id="map"></div><div class="map-rail"><button>rail</button></div></div>';
   host = document.getElementById('map-host') as HTMLElement;
-  // Counting starts after `fitCoordinates` finishes fitting the view (research-button.ts).
+  canvas = document.getElementById('map') as HTMLElement;
+  // Only moves right after user input count (research-button.ts).
   vi.useFakeTimers();
 });
 
@@ -51,8 +56,25 @@ afterEach(() => {
 const button = () => document.querySelector<HTMLElement>('.research-button');
 const visible = () => button()?.classList.contains('is-visible') ?? false;
 
-/** Advances the clock past the end of view fitting. */
-const settled = () => vi.advanceTimersByTime(1000);
+const pointer = (target: EventTarget, type: string) =>
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1 }));
+
+/** The user drags the map to `next`: press, the map moves, release. */
+const drag = (fake: ReturnType<typeof createFakeInavi>, next: InaviBounds) => {
+  pointer(canvas, 'pointerdown');
+  fake.moveMap(next);
+  pointer(window, 'pointerup');
+};
+
+/** The user zooms with the wheel; the map settles after easing. */
+const wheel = (fake: ReturnType<typeof createFakeInavi>, next: InaviBounds) => {
+  canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+  vi.advanceTimersByTime(300);
+  fake.moveMap(next);
+};
+
+/** Long enough that no user input is still in effect. */
+const idle = () => vi.advanceTimersByTime(5000);
 
 describe('mountResearchButton', () => {
   it('is hidden before the map is moved', () => {
@@ -74,12 +96,90 @@ describe('mountResearchButton', () => {
     expect(visible()).toBe(false);
   });
 
-  it('appears when the view shifts from its initial position', () => {
+  it('does not count a move that ends late without user input', () => {
+    // Some hosts resize the frame after the first render, and the canvas re-measures well after
+    // drawing. A timer after mounting cannot tell that apart from the user.
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
-    settled();
+    idle();
 
+    fake.moveMap(ZOOMED_OUT);
+
+    expect(visible()).toBe(false);
+  });
+
+  it('measures user moves from the view a resize left behind', () => {
+    // The resized view is what the user sees; a small drag from there is still the same area.
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
     fake.moveMap(MOVED);
+    idle();
+
+    drag(fake, {
+      ...MOVED,
+      west: MOVED.west + 0.0005,
+      east: MOVED.east + 0.0005,
+    });
+
+    expect(visible()).toBe(false);
+  });
+
+  it('appears when the user drags the view from its initial position', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    drag(fake, MOVED);
+
+    expect(visible()).toBe(true);
+  });
+
+  it('counts the glide that ends shortly after the drag is released', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    pointer(canvas, 'pointerdown');
+    pointer(window, 'pointerup');
+    vi.advanceTimersByTime(800);
+    fake.moveMap(MOVED);
+
+    expect(visible()).toBe(true);
+  });
+
+  it('appears when the user zooms with the wheel', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    wheel(fake, ZOOMED_OUT);
+
+    expect(visible()).toBe(true);
+  });
+
+  it('does not count a resize from the rail fullscreen button as a user move', () => {
+    // Pressing fullscreen changes the bounds, but the user did not move the map.
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+
+    const railButton = host.querySelector('.map-rail button') as HTMLElement;
+    pointer(railButton, 'pointerdown');
+    pointer(window, 'pointerup');
+    fake.moveMap(ZOOMED_OUT);
+
+    expect(visible()).toBe(false);
+  });
+
+  it('stays shown when the frame resizes after the user moved', () => {
+    const fake = createFakeInavi();
+    mountResearchButton(host, fake.map, { onClick: vi.fn() });
+    idle();
+    drag(fake, MOVED);
+    idle();
+
+    fake.moveMap(ZOOMED_OUT);
 
     expect(visible()).toBe(true);
   });
@@ -88,9 +188,9 @@ describe('mountResearchButton', () => {
     // Showing it for a 1–2px shift would make it flicker.
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
-    settled();
+    idle();
 
-    fake.moveMap(NUDGED);
+    drag(fake, NUDGED);
 
     expect(visible()).toBe(false);
   });
@@ -98,9 +198,9 @@ describe('mountResearchButton', () => {
   it('appears when zoomed out much wider — most of the view is unsearched', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
-    settled();
+    idle();
 
-    fake.moveMap(ZOOMED_OUT);
+    drag(fake, ZOOMED_OUT);
 
     expect(visible()).toBe(true);
   });
@@ -108,10 +208,10 @@ describe('mountResearchButton', () => {
   it('hides again when moved back', () => {
     const fake = createFakeInavi();
     mountResearchButton(host, fake.map, { onClick: vi.fn() });
-    settled();
+    idle();
 
-    fake.moveMap(MOVED);
-    fake.moveMap(FAKE_BOUNDS);
+    drag(fake, MOVED);
+    drag(fake, FAKE_BOUNDS);
 
     expect(visible()).toBe(false);
   });
@@ -121,8 +221,8 @@ describe('mountResearchButton', () => {
     const fake = createFakeInavi();
     const onClick = vi.fn();
     mountResearchButton(host, fake.map, { onClick });
-    settled();
-    fake.moveMap(MOVED);
+    idle();
+    drag(fake, MOVED);
 
     button()?.click();
 
