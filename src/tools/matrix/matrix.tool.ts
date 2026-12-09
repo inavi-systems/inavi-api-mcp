@@ -127,7 +127,8 @@ export function registerGetDistanceMatrixTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(matrixDataSchema, 'Distance and duration matrix'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, traffic, carWeight, carHeight, points, dests, ...rest }) => {
+    async (input) => {
+      const { showMap, traffic, carWeight, carHeight, points, dests, ...rest } = input;
       const raw = await matrixClient.getDistanceMatrix({
         ...rest,
         // Place info is used only for the map. Only coordinates go to the API.
@@ -140,6 +141,7 @@ export function registerGetDistanceMatrixTool(server: McpServer): void {
 
       // RDM alone lacks a body wrapper key, so add one, then drop text that duplicates value.
       return toolResult(dropMatrixText(toDataEnvelope(raw, 'wrap')), {
+        input,
         kind: 'matrix',
         showMap,
         places: matrixPlaces({ points, dests }),

@@ -31,7 +31,8 @@ export function registerSearchPlacesTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(searchDataSchema, 'Place and address search results'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, language, area, sort, ...rest }) => {
+    async (input) => {
+      const { showMap, language, area, sort, ...rest } = input;
       const params = buildParams({ area, sort, ...rest });
 
       // Split calls by language. The two APIs have identical request parameters apart from lang.
@@ -40,7 +41,7 @@ export function registerSearchPlacesTool(server: McpServer): void {
           ? await searchClient.searchPlaces(params)
           : await searchClient.searchPlacesGlobal({ ...params, lang: language });
 
-      return toolResult(toDataEnvelope(raw, 'rename'), { kind: 'search', showMap });
+      return toolResult(toDataEnvelope(raw, 'rename'), { input, kind: 'search', showMap });
     },
   );
 }

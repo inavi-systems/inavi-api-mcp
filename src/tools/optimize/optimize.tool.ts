@@ -69,7 +69,8 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(optimizeDataSchema, 'Optimised waypoint order'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, fix, startX, startY, endX, endY, startPlace, endPlace, vias }) => {
+    async (input) => {
+      const { showMap, fix, startX, startY, endX, endY, startPlace, endPlace, vias } = input;
       // Argument combination constraints are checked at runtime.
       const needsStart = fix === 'start' || fix === 'both';
       const needsEnd = fix === 'end' || fix === 'both';
@@ -112,6 +113,7 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
       );
 
       return toolResult(envelope, {
+        input,
         kind: 'optimize',
         showMap,
         places: points ? { points } : undefined,

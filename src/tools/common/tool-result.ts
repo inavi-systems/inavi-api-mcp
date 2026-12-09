@@ -29,10 +29,18 @@ export interface ToolResultOptions {
    * (`waypoint-place.input.schema.ts`). The body is not touched.
    */
   places?: WaypointPlaces;
+  /**
+   * The validated arguments of this call (schema defaults applied). Sent as `_meta.toolInput`.
+   *
+   * The template re-calls tools with these (area re-search, language, paging, route options) and
+   * draws the search radius or box from them. The tool-input notification is not delivered the
+   * same way by every host, so the result carries them too. Never put the API key here.
+   */
+  input?: Record<string, unknown>;
 }
 
 export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
-  const { kind, showMap, routeCoords, polygonCoords, places } = options;
+  const { kind, showMap, routeCoords, polygonCoords, places, input } = options;
 
   return {
     content: [{ type: 'text' as const, text: JSON.stringify(body, null, 2) }],
@@ -43,6 +51,7 @@ export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
       ...(routeCoords ? { routeCoords } : {}),
       ...(polygonCoords ? { polygonCoords } : {}),
       ...(places ? { places } : {}),
+      ...(input ? { toolInput: input } : {}),
     },
   };
 }

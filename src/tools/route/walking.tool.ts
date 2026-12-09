@@ -97,7 +97,8 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
       ),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, includeCoords, mode, option, startPlace, endPlace, vias, ...rest }) => {
+    async (input) => {
+      const { showMap, includeCoords, mode, option, startPlace, endPlace, vias, ...rest } = input;
       const raw = await routeClient.findPedestrianRoute({
         ...rest,
         // Place info is used only for the map. Only coordinates go to the API.
@@ -112,6 +113,7 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
         : splitPathCoords(envelope);
 
       return toolResult(body, {
+        input,
         kind: 'walking-route',
         showMap,
         routeCoords: coords,

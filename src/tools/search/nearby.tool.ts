@@ -77,7 +77,8 @@ export function registerSearchNearbyCategoryTool(server: McpServer): void {
       ),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, area, sort, x2, y2, radius, ...rest }) => {
+    async (input) => {
+      const { showMap, area, sort, x2, y2, radius, ...rest } = input;
       // Argument combination constraints are checked at runtime.
       if (area === 'bbox' && (x2 === undefined || y2 === undefined)) {
         throw new Error(
@@ -101,7 +102,7 @@ export function registerSearchNearbyCategoryTool(server: McpServer): void {
         sortopt: sort ? SORT_OPTION[sort] : undefined,
       });
 
-      return toolResult(toDataEnvelope(raw, 'rename'), { kind: 'nearby', showMap });
+      return toolResult(toDataEnvelope(raw, 'rename'), { input, kind: 'nearby', showMap });
     },
   );
 }
