@@ -14,7 +14,7 @@ import {
 } from '@/tools/common/schema/waypoint-place.input.schema';
 import { walkingRouteDataSchema } from '@/tools/route/schema/route.output.schema';
 
-/** 옵션 5값이 모두 유효하다. 자동차와 체계가 전혀 달라 도구를 나눴다. */
+/** All 5 option values are valid. The scheme differs entirely from cars, hence a separate tool. */
 const OPTION_MAP = {
   recommended: '1',
   shortest: '0',
@@ -97,10 +97,11 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
       ),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, includeCoords, mode, option, startPlace, endPlace, vias, ...rest }) => {
+    async (input) => {
+      const { showMap, includeCoords, mode, option, startPlace, endPlace, vias, ...rest } = input;
       const raw = await routeClient.findPedestrianRoute({
         ...rest,
-        // 장소 정보는 지도에만 쓴다. API에는 좌표만 넘긴다.
+        // Place info is used only for the map. Only coordinates go to the API.
         vias: vias?.map(({ x, y }) => ({ x, y })),
         option: OPTION_MAP[option],
         type: mode === 'walk' ? 1 : 0,
@@ -112,6 +113,7 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
         : splitPathCoords(envelope);
 
       return toolResult(body, {
+        input,
         kind: 'walking-route',
         showMap,
         routeCoords: coords,

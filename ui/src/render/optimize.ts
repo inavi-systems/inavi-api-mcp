@@ -13,20 +13,22 @@ import type { RenderResult } from './result';
 
 export interface OptimizeRenderOptions {
   /**
-   * 방문지가 **어떤 장소인지.** 응답은 좌표와 순서만 주므로 모델이 도구 입력에 적어 보낸
-   * 것이 `_meta.places.points`로 온다. **응답 순서에 맞춰** 서버가 줄을 세워 보낸다.
+   * **Which places** the stops are. The response gives only coordinates and order, so what the
+   * model wrote in the tool input comes as `places.points`, lined up by the server **in
+   * response order**.
    */
   places?: WaypointPlaces;
 }
 
 /**
- * 경유지 순서 최적화 렌더링. (기반 예제: marker-numbering)
+ * Waypoint order optimization rendering. (Based on example: marker-numbering)
  *
- * **선은 긋지 않는다.** 응답에 주행 경로선이 없어 직선으로 이으면 실제 경로로 오해된다.
- * 실제 경로는 `find_route`의 몫이라 순서를 대화로 넘기는 버튼만 둔다.
+ * **No lines are drawn.** The response has no driving path, so straight lines would be mistaken
+ * for the real route. Real routes are `find_route`'s job, so there is only a button handing the
+ * order to the conversation.
  *
- * `optimize[]`에 담긴 순서가 방문 순서이고 `index`는 요청 순서다. 섞지 않는다.
- * `distance`·`spend_time`은 이전 지점으로부터라 첫 원소는 0이다.
+ * The order in `optimize[]` is the visit order, and `index` is the request order. Do not mix them.
+ * `distance`/`spend_time` are from the previous point, so the first element is 0.
  */
 export function renderOptimize(
   inavi: InaviNamespace,
@@ -71,10 +73,11 @@ function roleOf(index: number, total: number): PinRole {
 }
 
 /**
- * 방문지 하나.
+ * A single stop.
  *
- * 이름을 알면 상호가 제목, 자리 이름이 칩이 되고 요청 순서는 작은 줄로 내려간다 — 다른
- * 결과의 정보창과 같은 짜임이다. 모르면 자리 이름을 제목에 적고 좌표를 보여 준다.
+ * With a known name, the business name is the title, the slot name a chip, and the request order a
+ * small line: the same layout as other info windows. Otherwise the slot name is the title with
+ * coordinates.
  */
 function toFeature(
   point: OptimizedPoint,
@@ -84,10 +87,11 @@ function toFeature(
 ): MapFeature {
   const role = roleOf(index, total);
   const noun = ROLE_NAMES[role] ?? '방문지';
-  // 방문 순서가 결과의 전부다. 역할 색(빨강·주황·남색)으로는 가운데가 전부 같은 색이 된다.
+  // Visit order is the whole result. Role colors (red, orange, navy) would make all middle stops
+  // one color.
   const series = { seriesIndex: index };
   const order = point.index === undefined ? undefined : `요청 순서 ${point.index + 1}번째`;
-  // 첫 지점은 이전 지점이 없어 0으로 온다. 0을 "0m 걸렸다"로 보이면 거짓말이다.
+  // The first point has no previous point and comes as 0. Showing "took 0m" would be a lie.
   const note =
     index === 0
       ? '출발 지점'
@@ -113,7 +117,7 @@ function toFeature(
   };
 }
 
-/** 템플릿이 `find_route`를 직접 부르지 않고 문장만 넘긴다. */
+/** The template does not call `find_route` itself; it only hands over a sentence. */
 function routePromptItem(coordinates: LngLatLike[]): string {
   const sequence = coordinates.map(([lng, lat]) => `${lng},${lat}`).join(' → ');
 

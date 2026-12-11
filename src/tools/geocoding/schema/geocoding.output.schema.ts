@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { openObject, opt } from '@/tools/common/schema/inavi-response.schema';
 
-/** 지오코딩 본문. 후보가 여럿일 수 있어 `adm`이 **배열**이다. */
+/** Geocoding body. There may be several candidates, so `adm` is an **array**. */
 export const geocodeDataSchema = openObject({
   totalcount: opt.num('Total number of matches'),
   admtotalcount: opt.num('Total number of address matches'),
@@ -37,11 +37,12 @@ export const geocodeDataSchema = openObject({
 }).describe('Geocoding results');
 
 /**
- * 행정구역 단계별 주소. 리버스 지오코딩이 행정동·법정동 두 벌로 돌려준다.
+ * Address by administrative level. Reverse geocoding returns two sets: administrative and legal
+ * divisions.
  *
- * ⚠️ **두 자리에 같은 인스턴스를 쓰지 않는다.** 공유하면 변환이 뒤쪽을
- * `$ref: "#/properties/data/properties/adm_address"`로 가리키는데, 내부 포인터를 풀지 않는
- * 클라이언트에게는 그 자리의 스키마가 사라진다. 그래서 자리마다 새로 만든다.
+ * ⚠️ **Do not use the same instance in two places.** If shared, the conversion points to the
+ * later one with `$ref: "#/properties/data/properties/adm_address"`, and for clients that do not
+ * resolve internal pointers the schema at that place disappears. So a new one is built each time.
  */
 function categorizedAddress(label: string) {
   return openObject({
@@ -59,10 +60,10 @@ function categorizedAddress(label: string) {
 }
 
 /**
- * 리버스 지오코딩 본문.
+ * Reverse geocoding body.
  *
- * ⚠️ `adm`이 지오코딩과 달리 **배열이 아니라 객체 하나**다. 스펙 설명에는 "목록(배열)"이라
- * 적혀 있으나 실제 응답은 객체다 (실측).
+ * ⚠️ Unlike geocoding, `adm` is **a single object, not an array**. The spec describes it as a
+ * "list (array)", but the actual response is an object (verified).
  */
 export const reverseGeocodeDataSchema = openObject({
   hasAdmAddress: opt.bool('Whether an administrative address was found'),

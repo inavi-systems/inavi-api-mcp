@@ -8,7 +8,7 @@ import { dataEnvelopeOutputSchema } from '@/tools/common/schema/inavi-response.s
 import { searchPlacesInputSchema } from '@/tools/search/schema/search-places.input.schema';
 import { searchDataSchema } from '@/tools/search/schema/search.output.schema';
 
-/** 의미 기반 입력을 API 값으로 옮긴다. 도구마다 뜻이 다른 숫자를 모델에게 보이지 않기 위해서다. */
+/** Maps semantic inputs to API values so the model never sees tool-specific numeric codes. */
 const SORT_OPTION = { name: '1', distance: '2', recommended: '4' } as const;
 const AREA_OPTION = { bbox: '1', radius: '2' } as const;
 
@@ -31,16 +31,17 @@ export function registerSearchPlacesTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(searchDataSchema, 'Place and address search results'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, language, area, sort, ...rest }) => {
+    async (input) => {
+      const { showMap, language, area, sort, ...rest } = input;
       const params = buildParams({ area, sort, ...rest });
 
-      // 언어 하나로 갈라 부른다. 두 API는 요청 파라미터가 lang 말고 완전히 같다.
+      // Split calls by language. The two APIs have identical request parameters apart from lang.
       const raw =
         language === 'ko'
           ? await searchClient.searchPlaces(params)
           : await searchClient.searchPlacesGlobal({ ...params, lang: language });
 
-      return toolResult(toDataEnvelope(raw, 'rename'), { kind: 'search', showMap });
+      return toolResult(toDataEnvelope(raw, 'rename'), { input, kind: 'search', showMap });
     },
   );
 }
@@ -61,11 +62,11 @@ type SearchToolInput = {
 };
 
 /**
- * 인자 조합을 검증하고 API 파라미터로 옮긴다.
+ * Validates argument combinations and maps them to API parameters.
  *
- * 조합 제약을 스키마에 박지 않고 여기서 본다. 스키마가 실패하면 도구가 아예 안 뜨지만,
- * 런타임 검증이 실패하면 모델이 고쳐서 한 번 더 부르면 된다.
- * 그래서 메시지에 **무엇을 무엇으로 바꿔야 하고 왜 그런지**를 쓴다.
+ * Combination constraints are checked here rather than baked into the schema. If the schema
+ * fails, the tool does not show up at all, but if runtime validation fails, the model can fix it
+ * and call again. So messages say **what to change to what, and why**.
  */
 function buildParams({ area, sort, ...input }: SearchToolInput): SearchPlacesParams {
   const { query, radius, x1, y1, x2, y2, reqcount, startposition, catecode, admcode } = input;

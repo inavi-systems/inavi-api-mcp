@@ -4,9 +4,9 @@ import { entryPointSelects, type EntryPointArguments } from '../../ui/src/rail/e
 import { mountMapRail } from '../../ui/src/rail/map-rail';
 
 /**
- * 레일의 고르는 줄 — **진입 지점 편** (entry-options.ts).
+ * The rail's option row: **entry points** (entry-options.ts).
  *
- * `종류` 하나만 연다. `count`는 진입로가 몇 개뿐이라 고를 일이 없다 (261020 피드백).
+ * Only `종류` (type) is exposed. There are only a few entrances, so `count` needs no choice.
  */
 
 const ENTRY: EntryPointArguments = { posX: 127.11, posY: 37.4, kind: 'car', count: 5 };
@@ -28,16 +28,16 @@ const choose = (value: string) => {
 };
 
 describe('entryPointSelects', () => {
-  it('바꿀 수 있는 것은 종류뿐이다', () => {
+  it('only the type can be changed', () => {
     expect(entryPointSelects(ENTRY, vi.fn()).map((select) => select.label)).toEqual(['종류']);
   });
 
-  it('지금 값을 고른 것으로 보이고, 없으면 도구 기본값(전체)이다', () => {
+  it('shows the current value as selected, or the tool default (all) when absent', () => {
     expect(entryPointSelects(ENTRY, vi.fn())[0]?.value).toBe('car');
     expect(entryPointSelects({ posX: 127 }, vi.fn())[0]?.value).toBe('all');
   });
 
-  it('좌표·건수는 그대로 두고 종류만 갈아 끼운다', () => {
+  it('swaps only the type and keeps coordinates and count', () => {
     const apply = choose('taxi-building');
 
     expect(apply).toHaveBeenCalledTimes(1);

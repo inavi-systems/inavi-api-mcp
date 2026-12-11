@@ -1,26 +1,26 @@
 /**
- * iNavi Maps Web JS SDK의 최소 타입 선언.
+ * Minimal type declarations for the iNavi Maps Web JS SDK.
  *
- * 공식 타입 패키지가 없으므로, 검증된 예제에서 실제로 쓰는 표면만 옮겨 적었다.
+ * There is no official types package, so only the surface used by verified examples is copied.
  * (marker-basic · marker-movable · marker-numbering · shapes-polyline · shapes-circle ·
  *  shapes-polygon · infowindow-basic · infowindow-clustered-markers · dynamic-map-type ·
  *  dynamic-map-info · dynamic-distance-calculation)
  *
- * 여기 없는 옵션은 임의로 추가하지 말 것 — iNavi Maps API는 Google Maps API와 다르다.
+ * Do not add options not listed here: the iNavi Maps API differs from other map APIs.
  */
 
 export type LngLatLike = [number, number];
 
-/** SDK가 좌표를 돌려줄 때의 형태 (`getCenter`, 이벤트의 `lngLat`). */
+/** Shape of coordinates the SDK returns (`getCenter`, an event's `lngLat`). */
 export interface InaviLngLat {
   lng: number;
   lat: number;
 }
 
-/** 위치를 넘길 때는 배열과 SDK 좌표 객체 둘 다 받는다. */
+/** Positions are accepted both as arrays and as SDK coordinate objects. */
 export type PositionLike = LngLatLike | InaviLngLat;
 
-/** `getBounds()`가 돌려주는 현재 화면 영역. */
+/** Current view bounds returned by `getBounds()`. */
 export interface InaviBounds {
   south: number;
   west: number;
@@ -32,6 +32,29 @@ export interface InaviMapMouseEvent {
   lngLat: InaviLngLat;
 }
 
+/**
+ * Map events that come from the user's hands, as listed in the SDK reference for `Map#on`.
+ * `movestart` and the `*start` events also fire for code-driven moves; tell them apart by
+ * `originalEvent`.
+ */
+export type InaviGestureEventType =
+  | 'dragstart'
+  | 'drag'
+  | 'dragend'
+  | 'wheel'
+  | 'dblclick'
+  | 'touchmove'
+  | 'movestart'
+  | 'zoomstart'
+  | 'rotatestart'
+  | 'tiltstart';
+
+/** Callback argument of map events (`EventPayload` in the SDK reference). */
+export interface InaviMapEvent {
+  /** The browser event behind it. Optional in the reference. */
+  originalEvent?: Event;
+}
+
 export interface InaviMap {
   getCenter(): InaviLngLat;
   getZoom(): number;
@@ -39,9 +62,11 @@ export interface InaviMap {
   setStyle(styleUrl: string): void;
   on(event: 'click', handler: (e: InaviMapMouseEvent) => void): void;
   off(event: 'click', handler: (e: InaviMapMouseEvent) => void): void;
-  /** 지도를 다 옮긴 뒤. 끌고 다니는 동안에는 오지 않는다 (`move`와 다르다). */
-  on(event: 'moveend', handler: () => void): void;
-  off(event: 'moveend', handler: () => void): void;
+  /** After the map finishes moving. Not fired while dragging (unlike `move`). */
+  on(event: 'moveend', handler: (e?: InaviMapEvent) => void): void;
+  off(event: 'moveend', handler: (e?: InaviMapEvent) => void): void;
+  on(event: InaviGestureEventType, handler: (e: InaviMapEvent) => void): void;
+  off(event: InaviGestureEventType, handler: (e: InaviMapEvent) => void): void;
   flyTo(center: PositionLike, options?: { zoom?: number; duration?: number }): void;
   fitCoordinates(
     coordinates: LngLatLike[],
@@ -49,7 +74,7 @@ export interface InaviMap {
   ): void;
 }
 
-/** 여백 하나면 네 변에 같이, 객체면 변마다 (SDK `PaddingOptions`). 단위는 픽셀. */
+/** One number pads all four sides; an object pads per side (SDK `PaddingOptions`). In pixels. */
 export type FitPadding = number | { top: number; bottom: number; left: number; right: number };
 
 export interface InaviMarker {
@@ -68,11 +93,11 @@ export interface InaviClusterEvent {
   lngLat: InaviLngLat;
 }
 
-/** 클러스터 풍선의 모양. `icons`는 이미지 URL만 받아 data URI로 넘긴다 (render/pin.ts). */
+/** Cluster bubble look. `icons` takes only image URLs, so data URIs are passed (render/pin.ts). */
 export interface InaviClustererOptions {
-  /** 뭉치기 시작하는 마커 사이 거리(px). SDK 기본 80. */
+  /** Marker distance (px) at which clustering starts. SDK default 80. */
   gridSize?: number;
-  /** 이 배율을 넘으면 뭉치지 않는다. SDK 기본 18. */
+  /** No clustering above this zoom level. SDK default 18. */
   maxZoom?: number;
   styles?: {
     steps?: number[];
@@ -93,7 +118,7 @@ export interface InaviPolylineStyle {
   lineWidth: number;
 }
 
-/** Circle · Polygon 공통 스타일 (shapes-circle / shapes-polygon 예제). */
+/** Shared Circle/Polygon style (shapes-circle / shapes-polygon examples). */
 export interface InaviShapeStyle {
   fillOpacity: number;
   fillColor: string;
@@ -122,7 +147,7 @@ export interface InaviNamespace {
     Circle: new (options: {
       map: InaviMap;
       position: PositionLike;
-      /** 단위는 km다. 500m를 그리려면 0.5를 넘긴다. */
+      /** In km. Pass 0.5 to draw 500m. */
       radius: number;
       style: InaviShapeStyle;
     }) => InaviOverlay;

@@ -5,12 +5,17 @@ import {
   isCarRoute,
   readWaypointPlaces,
   searchToolOf,
+  shouldShowMap,
   type PayloadKind,
   type SearchTool,
   type ToolPayload,
   type WaypointPlaces,
 } from './shared/payload';
 import { requireElement, escapeHtml } from './shared/dom';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { readToolBody } from './host/tool-result';
+import { resolveMapMeta } from './host/map-meta';
+import { restoreCoords } from './host/restore-coords';
 import {
   countSearchResults,
   renderSearch,
@@ -78,7 +83,7 @@ import type { MapPick } from './route-pick/map-picks';
 import { sendToConversation } from './host/conversation';
 import { PIN_COLORS, rgba } from './map/map-colors';
 
-const DEFAULT_CENTER: LngLatLike = [127.110749, 37.402158]; // 판교
+const DEFAULT_CENTER: LngLatLike = [127.110749, 37.402158]; // Pangyo
 const DEFAULT_ZOOM = 13;
 const FIT_DURATION = 300;
 
@@ -86,43 +91,49 @@ let inaviSdk: InaviNamespace | undefined;
 let sendButtonsAttached = false;
 let panelToggleAttached = false;
 
-/** 결과 목록을 펼쳐 뒀는지. 결과가 바뀌어도 사용자가 고른 상태를 유지한다. */
+/** Whether the result list is expanded. Keeps the user's choice even when results change. */
 let listOpen = true;
 
-/** ② 결과 좁히기를 펼쳐 뒀는지. 첫 화면은 요약 한 줄만 남기도록 접고 시작한다. */
+/**
+ * Whether step 2 (narrow results) is expanded. Starts collapsed so the first view is one summary
+ * line.
+ */
 let filtersOpen = false;
 
-/** 지도 유형을 바꿨을 때 같은 결과를 그대로 다시 그리기 위해 남겨 둔다. */
+/** Kept so the same result can be redrawn as-is when the map type changes. */
 let lastRender: { payload: ToolPayload; options: RenderOptions } | undefined;
 
 /**
- * 분류 필터. **어느 결과에 건 것인지**를 함께 들고 있는다.
+ * Category filter. Also holds **which result it was applied to**.
  *
- * 지도 유형을 바꿔 다시 그릴 때는 같은 결과 객체가 들어오므로 필터가 유지되고,
- * 새 검색 결과가 오면 객체가 달라 저절로 풀린다. 곳곳에서 초기화를 부를 필요가 없다.
+ * Redrawing after a map type change passes the same result object, so the filter stays; a new
+ * search result is a different object, so it clears by itself. No resets needed all over.
  */
 let categoryFilter = ALL_CATEGORIES;
 let filteredPayload: ToolPayload | undefined;
 
-/** 지도에 올린 결과 종류. 분류 필터와 같은 자리에서 함께 풀린다. */
+/** Kind of result on the map. Cleared together with the category filter. */
 let searchView: SearchView = 'place';
 
 /**
- * 지도 클릭을 쓰는 모드. 지금은 경로 만들기 하나다 (261016 리뷰 후속으로 셋에서 줄였다).
+ * Modes that use map clicks. Currently only route building (reduced from three).
  *
- * 모드는 전부 `map.on('click')`을 쓰므로 서로 배타적이다. 모드가 또 생기면 손잡이 옆에
- * 붙이고 `syncMode()`를 부른다.
+ * All modes use `map.on('click')`, so they are mutually exclusive. If another mode appears, add it
+ * next to the handle and call `syncMode()`.
  */
 type MapMode = 'none' | 'route';
 
 let activeRoutePicker: RoutePicker | undefined;
-/** 지도 아래 가운데의 `현재 지도에서 재검색`. 지도를 새로 만들 때마다 갈아 끼운다. */
+/**
+ * "Search this area again" at the bottom center of the map. Replaced each time the map is
+ * recreated.
+ */
 let researchButton: ResearchButton | undefined;
 let pickListenerAttached = false;
 
 type Renderer = (inavi: InaviNamespace, map: InaviMap, payload: ToolPayload) => RenderResult;
 
-/** 결과 종류별 렌더러. `Record<PayloadKind, …>`라 종류를 더하면 타입이 빠뜨림을 잡아 준다. */
+/** Renderer per result kind. Being `Record<PayloadKind, …>`, the type catches a missing kind. */
 const RENDERERS: Record<PayloadKind, Renderer> = {
   search: (inavi, map, payload) => renderSearch(inavi, map, payload, { view: searchView }),
   geocode: renderGeocode,
@@ -130,7 +141,7 @@ const RENDERERS: Record<PayloadKind, Renderer> = {
   route: (inavi, map, payload) =>
     renderRoute(inavi, map, payload, {
       vias: getRequestedVias(),
-      // 자리마다 어떤 장소인지. 응답에는 없고 도구 입력에서 와 `_meta`에 실려 온다.
+      // Which place each point is. Not in the response; comes from the tool input as `places`.
       places: lastRender?.options.places,
     }),
   boundary: renderBoundary,
@@ -141,56 +152,60 @@ const RENDERERS: Record<PayloadKind, Renderer> = {
     renderMatrix(inavi, map, payload, { places: lastRender?.options.places }),
 };
 
-/** 목록이 아니라 지표 나열인 결과. `optimize`는 순번이 보여야 해서 뺀다. */
+/**
+ * Results that are metric runs rather than lists. `optimize` is excluded since its order must show.
+ */
 const STAT_LIST_KINDS = new Set<PayloadKind>(['route', 'reverse', 'matrix']);
 
 interface RenderOptions {
   /**
-   * 어떤 렌더러로 그릴지. 봉투 통일로 본문 최상위 키가 전부 `data`가 되어
-   * 응답만으로는 판별할 수 없다. 호스트가 준 결과는 `_meta.kind`에서,
-   * 템플릿이 스스로 가져온 결과는 부르는 쪽이 직접 준다.
+   * Which renderer to draw with. With the unified envelope every body's top-level key is `data`,
+   * so the response alone cannot tell. Host-provided results carry `kind` (`resolveMapMeta`);
+   * results the template fetched itself are given directly by the caller.
    */
   kind?: PayloadKind;
   /**
-   * 지도에 함께 그릴 검색 영역.
+   * Search area to draw on the map as well.
    *
-   * **화면을 그대로 다시 찾은 경우에는 그리지 않는다** — 영역이 곧 지금 보고 있는 화면이라
-   * 파란 면이 지도를 통째로 덮을 뿐이다(실기 피드백). 그때도 **화면을 맞추는 데는** 쓰므로
-   * 값은 그대로 넘기고 `drawArea`만 끈다.
+   * **Not drawn when the view itself was searched again**: the area is the current view, so a blue
+   * fill would just cover the whole map. It is still used **to fit the view**,
+   * so the value is passed and only `drawArea` is turned off.
    */
   area?: SearchArea;
-  /** 영역을 지도에 칠할지. 기본은 칠한다. */
+  /** Whether to paint the area on the map. Painted by default. */
   drawArea?: boolean;
   /**
-   * 이 장소 목록을 **어느 검색 도구가** 만들었는지. 쪽을 넘길 때 그 도구를 다시 부른다.
+   * **Which search tool** produced this place list. Paging re-calls that tool.
    *
-   * 영역 재검색과 언어는 `search_places`에서만 연다 (`areaSearchBlockReason`). 주변 분류
-   * 검색은 영역이 필수라 바꿀 수 없고 언어 입력이 없다 — 쪽 넘기기만 된다.
+   * Area re-search and language are offered only for `search_places` (`areaSearchBlockReason`).
+   * Nearby category search requires an area so it cannot change, and has no language input: paging
+   * only.
    *
-   * 템플릿이 스스로 돌린 결과에는 `_meta`가 없어 부르는 쪽이 직접 넘긴다.
+   * Results the template ran itself carry no `kind` here, so the caller passes it directly.
    */
   searchTool?: SearchTool;
   /**
-   * **자동차 경로**에서 온 결과인지. 도보와 옵션이 달라 갈라 둔다
-   * (자동차는 탐색 기준·차종, 도보는 `mode`·`option`).
+   * Whether the result came from a **car route**. Kept apart since options differ from walking
+   * (car: search criteria and vehicle type; walking: `mode` and `option`).
    *
-   * `kind`는 둘을 한 렌더러로 보내므로(`route`) 여기서는 서버가 `_meta.kind`에 적어 보낸
-   * 원래 값을 본다 (`isCarRoute`).
+   * `kind` sends both to one renderer (`route`), so this reads the original `kind` the server
+   * sent (`isCarRoute`).
    */
   carRoute?: boolean;
   /**
-   * 경로의 출발·경유·도착이 어떤 장소인지. 경로 결과에만 온다.
+   * Which places the route's start, waypoints and end are. Present only for route results.
    *
-   * 경로 API는 좌표만 돌려주므로 응답으로는 알 수 없다. 모델이 도구 입력에 적어 보낸 값이다.
+   * The route API returns only coordinates, so the response cannot say. The model wrote these in
+   * the tool input.
    */
   places?: WaypointPlaces;
 }
 
 /**
- * 표시가 꺼진 도구 결과. 지도를 그리지 않고 흔적만 남긴다.
+ * A tool result with display turned off. Leaves only a trace without drawing a map.
  *
- * SDK를 아예 부르지 않는 것이 핵심이다. 중간 단계 조회에서 로더를 태우면 네트워크만 쓰고,
- * CSP가 막힌 호스트에서는 15초 타임아웃 에러까지 뜬다.
+ * The key is never calling the SDK. Loading it for intermediate lookups only burns network, and on
+ * hosts whose CSP blocks it a 15-second timeout error appears too.
  */
 export function collapseView(): void {
   setMapHint();
@@ -205,13 +220,14 @@ function expandView(): void {
   requireElement('collapsed-note').hidden = true;
 }
 
-/** 호스트가 보내 준 도구 결과를 그린다. */
+/** Draws a tool result sent by the host. */
 export async function renderInto(
   payload: ToolPayload | undefined,
   meta: Record<string, unknown> | undefined,
 ): Promise<void> {
   expandView();
-  // 응답에는 "어떤 조건으로 찾았는지"가 없다. 요청 인자에서 검색 영역을 뽑아 함께 그린다.
+  // The response lacks "under what conditions it searched". Extract the area from the request
+  // arguments and draw it too.
   await renderResult(payload, {
     kind: detectKind(meta),
     area: toSearchArea(getSearchArguments()),
@@ -219,6 +235,24 @@ export async function renderInto(
     carRoute: isCarRoute(meta),
     places: readWaypointPlaces(meta),
   });
+}
+
+/**
+ * Handles a tool result the host pushed (initial render or remount).
+ *
+ * Map data is read from `structuredContent` first, then `_meta` (`resolveMapMeta`); the body
+ * falls back to the text content (`readToolBody`). A `showMap: false` result collapses the view.
+ */
+export async function handleToolResult(result: CallToolResult): Promise<void> {
+  const payload = readToolBody(result) as ToolPayload | undefined;
+  const meta = resolveMapMeta(payload, result._meta);
+
+  if (!shouldShowMap(meta)) {
+    collapseView();
+    return;
+  }
+  // Coordinates are split out of the body; put them back before drawing.
+  await renderInto(restoreCoords(payload, meta), meta);
 }
 
 async function renderResult(payload: ToolPayload | undefined, options: RenderOptions = {}) {
@@ -229,18 +263,18 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     return;
   }
   if (!kind) {
-    // `_meta.kind`가 없거나 모르는 종류다.
+    // `kind` is missing from the result, or unknown.
     setStatus('이 결과는 지도로 표시할 수 없습니다.', 'empty');
     return;
   }
   if (payload.header && payload.header.isSuccessful === false) {
-    // 원문에는 모델용 행동 힌트가 영문으로 붙어 온다. 화면에 띄울 문구는 따로 고른다
+    // The raw text carries English action hints for the model. Pick the on-screen text separately
     // (error-text.ts).
     reportProblem(userErrorText(payload.header.resultCode));
     return;
   }
 
-  // 새 결과가 오면 걸어 둔 분류 필터를 푼다. 같은 결과를 다시 그릴 때는 유지한다.
+  // New results clear any category filter. Redrawing the same result keeps it.
   if (filteredPayload !== payload) {
     filteredPayload = payload;
     categoryFilter = ALL_CATEGORIES;
@@ -251,62 +285,66 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
   lastRender = { payload, options };
 
   try {
-    // 지도가 이미 떠 있으면 덮지 않는다. 덮으면 다시 그리는 내내 화면이 통째로 사라진다.
+    // Do not cover a map already shown. Covering it would blank the whole view during the redraw.
     setBusy('지도를 불러오는 중...');
     inaviSdk ??= await loadInaviSdk();
     const inavi = inaviSdk;
 
-    // 핀은 만들어지는 대로 등록된다. 지난 화면의 것이 섞이지 않게 먼저 비운다.
+    // Pins register as they are created. Clear first so the last view's pins do not mix in.
     resetMarkerLinks();
 
     const map = createMap(inavi);
-    // 스타일은 반드시 그리기 전에 입힌다 (map-style.ts의 applyStoredMapStyle 주석 참고).
+    // The style must be applied before drawing (see the applyStoredMapStyle comment in
+    // map-style.ts).
     applyStoredMapStyle(map);
 
-    // 분류를 좁혀도 건수는 그대로여야 하므로 원본으로 센다.
+    // Narrowing categories must not change counts, so count from the original.
     const searchCounts = countSearchResults(payload);
     const shownView = resolveSearchView(searchCounts, searchView);
 
     /*
-     * **주소 보기에서는 검색 영역을 쓰지 않는다.**
+     * **The search area is not used in address view.**
      *
-     * 공간 조건(반경·사각)은 `poi`에만 걸리고 `adm`에는 안 걸린다(CLAUDE.md). 판교 500m로
-     * 물어도 김해 주소가 함께 오는데, 그 영역을 그려 놓고 거기에 지도를 맞추면 **보고 있는
-     * 주소가 화면 밖에 있다.** 주소를 볼 때는 영역을 지우고 결과에 맞춘다 (실기 피드백).
+     * Spatial conditions (radius/rectangle) apply only to `poi`, not `adm`. Asking for
+     * 500m around Pangyo still returns Gimhae addresses; drawing that area and fitting to it leaves
+     * **the addresses being viewed off screen.** In address view, drop the area and fit to results.
      */
     const areaApplies = !(kind === 'search' && shownView === 'address');
     const area = areaApplies ? options.area : undefined;
 
     if (area && options.drawArea !== false) drawSearchArea(inavi, map, area);
 
-    // 분류 필터는 그릴 때만 적용한다. 원본은 lastRender에 그대로 남는다.
+    // The category filter applies only when drawing. The original stays in lastRender.
     const shown = filterPoiByCategory(payload, categoryFilter) ?? payload;
 
     const result = RENDERERS[kind](inavi, map, shown);
 
-    // ①③ 지도에 속하는 조작은 지도 위 레일로. 새 지도를 붙잡아야 하므로 매번 다시 만든다.
-    // **한 칸에 경로 만들기와 고르는 줄 한둘만 둔다** — 많이 두었더니 창이 지도를 가렸다
-    // (261016 리뷰 후속). 영역 재검색은 통합 검색에서만 뜻이 있다 (`areaSearchBlockReason`).
+    // (1)(3) Controls that belong to the map go on the rail. Rebuilt each time to grab the new map.
+    // **One panel holds only route building and one or two picker rows**: with more, the window
+    // covered the map. Area re-search only makes sense for unified search
+    // (`areaSearchBlockReason`).
     const canSearchArea = areaSearchBlockReason() === undefined;
-    // 경로 만들기는 **장소 목록이면** 된다 — 주변 분류 검색도 같은 목록이다.
-    // 지오코딩은 쪽은 넘기지만 주소 후보라 열지 않는다 (261020 피드백).
+    // Route building works **for any place list**: nearby category search is the same list.
+    // Geocoding pages too, but its results are address candidates, so route building is not
+    // offered.
     const isPlaceList =
       options.searchTool === 'search_places' || options.searchTool === 'search_nearby_category';
 
     mountMapRail(requireElement('map-host'), {
-      // **도구마다 할 일이 다르다.** 템플릿의 몫은 그 도구의 **옵션을 바꿔 다시 부르는
-      // 것**이고, 다른 도구를 부르는 일은 `경로 만들기`처럼 문장을 만들어 대화로 넘긴다.
-      // 경로 결과에서 또 경로를 만들 일은 없으므로 거기서는 내지 않는다 (261020 피드백).
+      // **Each tool has its own job.** The template's part is **re-calling that tool with options
+      // changed**; calling another tool means building a sentence for the conversation, like route
+      // building. There is no building a route from a route result, so it is not offered there.
       onRoutePick: isPlaceList ? () => startRouteMode(inavi, map) : undefined,
       onStyleChange: rerenderCurrent,
       activeMode: currentMode(),
-      // **고르는 줄은 결과 종류를 탄다.** 통합 검색은 언어, 자동차 경로는 탐색 기준·차종.
+      // **Picker rows depend on the result kind.** Unified search: language; car route: criteria
+      // and vehicle.
       selects: railSelects(canSearchArea, kind, options),
     });
 
-    // `현재 지도에서 재검색`은 **레일이 아니라 지도 아래 가운데**에 둔다. 지도를 옮기는
-    // 일과 다시 찾는 일이 한 동작처럼 이어져야 한다(실기 피드백). 움직였을 때만 뜬다
-    // (research-button.ts).
+    // "Search this area again" sits **at the bottom center of the map, not on the rail**.
+    // Moving the map and searching again should feel like one motion. Shown
+    // only after moving (research-button.ts).
     researchButton?.destroy();
     researchButton = canSearchArea
       ? mountResearchButton(requireElement('map-host'), map, {
@@ -314,13 +352,14 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
         })
       : undefined;
 
-    // ② 결과를 좁히는 일은 결과에 속한다. 사이드바 요약 줄 아래에 둔다.
+    // Step 2, narrowing results, belongs to the results. Placed below the sidebar summary line.
     const hasFilters = mountResultFilters(requireElement('filter-host'), {
       resultViews:
         kind === 'search'
           ? { selected: shownView, counts: searchCounts, onChange: applySearchView }
           : undefined,
-      // 분류는 POI의 `catename`으로 거른다. **주소 보기에서는 거를 것이 없으므로** 만들지 않는다.
+      // Categories filter on the POI's `catename`. **Address view has nothing to filter**, so none
+      // is built.
       categories:
         kind === 'search' && shownView === 'place'
           ? {
@@ -332,10 +371,11 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     });
 
     fillPanel(result.summary, result.listHtml, STAT_LIST_KINDS.has(kind), {
-      // 핀과 목록은 **만든 순서**로 짝지어진다. 좌표도 같은 순서로 쌓인다 (marker-link.ts).
+      // Pins and list pair up by **creation order**. Coordinates stack in the same order
+      // (marker-link.ts).
       positions: result.coordinates,
       focusOnMap: (position) => {
-        // 가운데로 옮기기만 하면 어느 핀인지 집어내지 못한다 (marker-link.ts의 focusZoom).
+        // Centering alone cannot single out a pin (focusZoom in marker-link.ts).
         map.flyTo(position, { zoom: focusZoom(map.getZoom()), duration: 450 });
       },
       revealList: openList,
@@ -343,7 +383,7 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     renderPager(requireElement('pager'), pagerSpec(payload, options, shownView));
     applyFilterState(hasFilters);
 
-    // 패널을 채운 **뒤에** 맞춘다. 펼친 패널이 덮는 너비를 재야 그만큼 비킬 수 있다.
+    // Fit **after** filling the panel. The expanded panel's width must be measured to avoid it.
     const fit = fitTarget(result.coordinates, area);
     if (fit.length > 0) {
       map.fitCoordinates(fit, { duration: FIT_DURATION, padding: panelAwarePadding() });
@@ -355,16 +395,17 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
   }
 }
 
-/** 호스트가 문장을 받지 못했을 때. 원문은 싣지 않는다 (261016 리뷰). */
+/** When the host could not accept the sentence. The raw text is not included. */
 const SEND_FAILED_TEXT = '대화로 보내지 못했습니다. 다시 시도해주세요.';
 
 /**
- * 실패를 알리되 **보고 있던 지도는 걷어내지 않는다.**
+ * Reports the failure **without removing the map being viewed.**
  *
- * `.status`는 `inset: 0`이라 지도 대신 덮는 자리다. 영역 재검색이 `100 result not found`를
- * 받았을 때 이걸 띄우면 멀쩡히 보던 지도가 통째로 사라지고 에러 문구만 남았다 (실기 피드백).
- * 결과가 없는 것은 오류가 아니라 **그 영역에 없다는 답**이므로, 앞 결과를 그대로 두고
- * 아래 띠로만 알린다. 아직 지도가 없을 때만 화면을 덮는다.
+ * `.status` is `inset: 0`, covering the map's place. Showing it when an area re-search got `100
+ * result not found` made a perfectly fine map vanish, leaving only the error text. No results is
+ * not an error but **an answer that the area has none**, so keep the
+ * previous results and notify only in the bottom strip. Cover the view only when there is no map
+ * yet.
  */
 function reportProblem(message: string): void {
   if (document.getElementById('map')) {
@@ -375,28 +416,29 @@ function reportProblem(message: string): void {
 }
 
 /**
- * 지도 유형이 바뀌면 같은 결과를 처음부터 다시 그린다.
+ * When the map type changes, redraw the same result from scratch.
  *
- * 이미 그려 둔 지도에 `setStyle`만 걸면 마커가 사라진다. 지도를 새로 만들어
- * 스타일을 먼저 입히고 그 위에 다시 그리는 것이 유일하게 안전한 순서다.
+ * Calling only `setStyle` on a drawn map makes markers vanish. Recreating the map, applying the
+ * style first and then redrawing on top is the only safe order.
  */
 function rerenderCurrent(): void {
   if (lastRender) void renderResult(lastRender.payload, lastRender.options);
 }
 
 /**
- * 테마가 바뀌면 지도 스타일도 함께 바뀐다 — 어두운 테마에서는 야간 스타일을 쓴다
- * (map-style.ts). 이미 그려 둔 지도에 `setStyle`만 걸면 마커가 사라지므로 **지도부터 새로
- * 만들어** 스타일을 입히고 그 위에 다시 그린다. 지도 유형을 바꿀 때와 같은 길이다.
+ * A theme change also changes the map style: the dark theme uses the night style (map-style.ts).
+ * Calling only `setStyle` on a drawn map makes markers vanish, so **recreate the map first**,
+ * apply the style and redraw on top. Same path as changing the map type.
  *
- * 호스트가 테마를 바꿔 알려와도(`auto`) 같은 길을 탄다.
+ * Host-reported theme changes (`auto`) take the same path.
  */
 onEffectiveThemeChange(rerenderCurrent);
 
 /**
- * 왕복 없는 분류 필터.
+ * Category filter without a round trip.
  *
- * 서버도 모델도 부르지 않는다. 이미 받아 둔 결과에서 고른 분류만 남겨 다시 그릴 뿐이다.
+ * Calls neither the server nor the model. It only redraws received results with the picked
+ * category.
  */
 function applyCategoryFilter(category: string): void {
   categoryFilter = category;
@@ -409,16 +451,18 @@ function applyCategoryFilter(category: string): void {
   );
 }
 
-/** 분류 필터와 같이 이미 받아 둔 결과만 다시 그린다. 서버도 모델도 부르지 않는다. */
+/**
+ * Like the category filter, redraws only received results. Calls neither the server nor the model.
+ */
 function applySearchView(view: SearchView): void {
   searchView = view;
   rerenderCurrent();
 }
 
 /**
- * 템플릿이 스스로 한 일을 모델에게만 알린다 (model-context.ts).
+ * Tells only the model what the template did on its own (model-context.ts).
  *
- * 안 받는 호스트에서는 한 번만 알려 주고 만다. 매번 띄우면 잔소리가 된다.
+ * On hosts that do not accept it, notify just once. Showing it every time would be nagging.
  */
 let modelContextUnavailable = false;
 
@@ -433,10 +477,10 @@ async function tellModel(action: string, payload: ToolPayload | undefined): Prom
 }
 
 /**
- * 경로 만들기 모드 — 출발·도착을 골라 대화로 넘긴다.
+ * Route building mode: pick start and end and hand them to the conversation.
  *
- * 고르는 곳이 둘이다 — 목록 항목(진입로 좌표를 쓴다)과 지도의 임의 지점.
- * 완성된 문장은 모델이 읽고 `find_route`를 부른다 (route-picker.ts).
+ * Two places to pick from: list items (using entrance coordinates) and any point on the map.
+ * The model reads the finished sentence and calls `find_route` (route-picker.ts).
  */
 function startRouteMode(inavi: InaviNamespace, map: InaviMap): void {
   if (currentMode() === 'route') {
@@ -445,33 +489,33 @@ function startRouteMode(inavi: InaviNamespace, map: InaviMap): void {
   }
 
   stopMapMode();
-  // 목록에서도 고를 수 있다는 걸 보이려면 목록이 펼쳐져 있어야 한다.
+  // The list must be expanded to show that picking from it is possible too.
   openList();
 
   clearPickMarks();
 
   activeRoutePicker = startRoutePicker(inavi, map, {
     lookup: reverseGeocodeAt,
-    // 고르는 내내 `취소`를 함께 띄운다. 잘못 들어왔을 때 빠져나올 길이 보여야 한다.
+    // Show "cancel" throughout picking. A way out must be visible when entered by mistake.
     onStatus: (message, tone) => {
       setMapHint(message, tone, [{ label: '취소', onClick: stopMapMode }]);
     },
     onStep: (step) => {
       document.body.classList.toggle('route-step-end', step === 'end');
-      // 꼬리표 색이 지도 핀과 같아야 `출발지로`가 빨간 S 핀이 될 것임을 미리 보인다.
+      // Tag colors match the map pins, previewing that "set as start" will become the red S pin.
       paintPick(document.body, step);
     },
-    // **아직 보내지 않았다.** 핀 둘이 지도에 그대로 있고, 여기서 물어본 뒤에 넘긴다.
+    // **Not sent yet.** Both pins stay on the map, and it is handed over after asking here.
     onReady: (prompt, start, end) => {
-      // **줄을 나눠 적는다.** 한 줄로 이으면 긴 이름 둘에 밀려 `이대로 경로를 물어볼까요?`가
-      // 애매한 자리에서 꺾였다 (실기 피드백). 고른 것이 위, 묻는 말이 아래다.
+      // **Written on separate lines.** On one line, two long names pushed "ask for this route?"
+      // to wrap at an awkward spot. The picks go above, the question below.
       setMapHint(`${start.name} → ${end.name}\n이대로 경로를 물어볼까요?`, 'info', [
         { label: '경로 묻기', onClick: () => sendRoutePrompt(prompt), primary: true },
         {
           label: '다시 고르기',
           onClick: () => {
-            // 목록에 남은 `출발지`·`도착지` 자국까지 걷는다. 두면 고른 것이 그대로
-            // 남아 있는 것처럼 보인다 (실기 피드백).
+            // Also clear the start/end marks left in the list. Left there, the picks look
+            // like they still stand.
             clearPickMarks();
             activeRoutePicker?.reset();
           },
@@ -483,25 +527,26 @@ function startRouteMode(inavi: InaviNamespace, map: InaviMap): void {
   syncMode();
 }
 
-/** 확인을 받았다. 고른 자국을 걷고 문장을 대화로 넘긴다. */
+/** Confirmed. Clears the pick marks and hands the sentence to the conversation. */
 function sendRoutePrompt(prompt: string): void {
   activeRoutePicker?.cancel();
   activeRoutePicker = undefined;
-  // 자국을 남겨 두면 모드가 아직 돌고 있는 것처럼 보인다 (실기 피드백).
+  // Leaving the marks makes it look as if the mode is still running.
   clearPickMarks();
   syncMode();
   setMapHint('경로 요청을 대화로 넘겼습니다.');
-  // 원문을 붙여도 사용자가 할 수 있는 일이 없다 (261016 리뷰).
+  // Appending the raw text gives the user nothing to act on.
   sendToConversation(prompt).catch(() => {
     reportProblem(SEND_FAILED_TEXT);
   });
 }
 
 /**
- * 지금 켜진 모드.
+ * The currently active mode.
  *
- * **별도 변수를 두지 않고 손잡이에서 끌어낸다.** 따로 두면 모드가 스스로 끝났을 때
- * 변수만 남아 화면이 거짓말을 한다 — 경로 만들기를 마쳐도 버튼이 눌린 채로 남았다.
+ * **Derived from the handle, with no separate variable.** A separate one would linger after the
+ * mode ended on its own and the screen would lie: the button stayed pressed after route building
+ * finished.
  */
 function currentMode(): MapMode {
   return activeRoutePicker ? 'route' : 'none';
@@ -516,21 +561,21 @@ function stopMapMode(): void {
 }
 
 /**
- * 켜진 모드를 화면에 반영한다. **손잡이를 놓거나 잡은 뒤에 반드시 부른다.**
+ * Reflects the active mode on screen. **Always call after releasing or taking the handle.**
  *
- * 조작 UI는 결과를 다시 그릴 때만 새로 만들어지는데 모드는 그 사이에도 바뀐다.
- * 이걸 안 부르면 앞 버튼이 눌린 채로 남는다 (실기에서 발견).
+ * Controls are rebuilt only when results are redrawn, but modes change in between.
+ * Without this call the previous button stays pressed.
  */
 function syncMode(): void {
   const mode = currentMode();
   markActiveMode(mode);
-  // 모드가 돌 때는 알약 버튼을 감춘다. 안내 띠와 겹치지 않게 한다 (styles.css).
+  // Hide the pill button while a mode runs, so it does not overlap the hint strip (styles.css).
   document.body.classList.toggle('map-mode-on', mode !== 'none');
   document.body.classList.toggle('route-mode', mode === 'route');
   if (mode !== 'route') document.body.classList.remove('route-step-end');
 }
 
-/** 접혀 있으면 결과 목록을 펼친다. */
+/** Expands the result list if collapsed. */
 function openList(): void {
   if (listOpen) return;
   listOpen = true;
@@ -538,17 +583,18 @@ function openList(): void {
 }
 
 /**
- * 영역 재검색을 쓸 수 없는 까닭. 쓸 수 있으면 `undefined`.
+ * Why area re-search is unavailable, or `undefined` if it is available.
  *
- * 영역 재검색은 **`search_places`를 조건 그대로 영역만 바꿔 다시 부르는 일**이다(queries.ts의
- * `searchInBounds`). 그래서 기준은 **지금 보고 있는 결과가 그 도구에서 왔는가** 하나뿐이고,
- * 판정은 서버가 `_meta.kind`에 적어 보낸 값으로 한다 (`searchToolOf`).
+ * Area re-search **re-calls `search_places` with the same conditions and only the area changed**
+ * (`searchInBounds` in queries.ts). So the only criterion is **whether the current results came
+ * from that tool**, judged by the `kind` the server sent (`searchToolOf`).
  *
- * 렌더러 종류로 가르면 주변 분류 검색이, 도구 인자의 `query` 유무로 가르면
- * `get_admin_boundary`가 열린다(둘 다 실제로 빗나갔다). 필드 이름은 도구마다 뜻이 다르다.
+ * Deciding by renderer kind would open it for nearby category search; deciding by whether the
+ * tool arguments have `query` would open `get_admin_boundary` (both actually misfired). Field names
+ * mean different things per tool.
  *
- * **판정은 여기 한 곳에서만 한다.** 버튼을 만들지와 호출 직전의 확인(`requireAreaSearch`)이
- * 같은 말을 쓴다.
+ * **The decision is made here only.** Whether to build the button and the check right before
+ * calling (`requireAreaSearch`) use the same answer.
  */
 export function areaSearchBlockReason(): string | undefined {
   return lastRender?.options.searchTool === 'search_places'
@@ -556,7 +602,7 @@ export function areaSearchBlockReason(): string | undefined {
     : '장소를 검색한 결과에서만 쓸 수 있습니다';
 }
 
-/** 막힌 상태로 들어왔을 때. 지도를 덮지 않고 아래 띠로만 알린다. */
+/** When entered while blocked. Notifies only in the bottom strip without covering the map. */
 function requireAreaSearch(what: string): boolean {
   const blocked = areaSearchBlockReason();
   if (!blocked) return true;
@@ -566,10 +612,10 @@ function requireAreaSearch(what: string): boolean {
 }
 
 /**
- * 목록 항목을 눌러 출발·도착으로 고른다. **경로 만들기 모드일 때만 반응한다.**
+ * Clicking a list item picks it as start/end. **Reacts only in route building mode.**
  *
- * 목록은 매번 새로 그려지므로 항목마다 걸지 않고 목록에 하나만 걸어 위임한다
- * (`대화로` 버튼과 같은 방식). 항목의 좌표는 `data-pick-*`에 들어 있다.
+ * The list is redrawn each time, so instead of attaching per item one listener on the list
+ * delegates (same as the "to conversation" button). Item coordinates are in `data-pick-*`.
  */
 function attachPickListener(): void {
   if (pickListenerAttached) return;
@@ -579,11 +625,11 @@ function attachPickListener(): void {
 
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    // `대화로`·`상세` 버튼은 모드와 무관하게 제 할 일을 한다.
+    // The "to conversation" and "details" buttons do their own jobs regardless of mode.
     if (target.closest('[data-send], [data-detail]')) return;
 
     const item = target.closest<HTMLElement>('[data-pick-lng]');
-    // 이미 고른 줄을 또 누르면 같은 자리로 가는 경로가 된다.
+    // Clicking an already picked row again would make a route to the same spot.
     if (!item || item.classList.contains('is-picked')) return;
 
     const pick = readPick(item);
@@ -596,8 +642,8 @@ function attachPickListener(): void {
 }
 
 /**
- * 고른 줄에 자국을 남긴다. 꼬리표 글자만 바뀌어서는 무엇을 골랐는지도 단계가 넘어간 것도
- * 알아채기 어려웠다(실기 피드백).
+ * Leaves a mark on the picked row. With only the tag text changing, it was hard to notice what was
+ * picked or that the step advanced.
  */
 function markPicked(item: HTMLElement, slot: 'start' | 'end'): void {
   paintPick(item, slot);
@@ -605,14 +651,16 @@ function markPicked(item: HTMLElement, slot: 'start' | 'end'): void {
   item.classList.add('is-picked');
 }
 
-/** 자리 색을 CSS 변수로 넘긴다. **색은 map-colors.ts에만 적는다**(CLAUDE.md). */
+/**
+ * Passes the slot color as a CSS variable. **Colors are written only in map-colors.ts**.
+ */
 function paintPick(element: HTMLElement, slot: 'start' | 'end'): void {
   const color = slot === 'start' ? PIN_COLORS.start : PIN_COLORS.end;
   element.style.setProperty('--pick-color', color);
   element.style.setProperty('--pick-tint', rgba(color, 0.16));
 }
 
-/** 모드를 새로 켜거나 끌 때 지난 자국을 지운다. 목록은 그대로 남아 있기 때문이다. */
+/** Clears previous marks when a mode is turned on or off, since the list itself stays. */
 function clearPickMarks(): void {
   for (const item of document.querySelectorAll<HTMLElement>('.result-item.is-picked')) {
     item.classList.remove('is-picked');
@@ -627,7 +675,8 @@ function readPick(item: HTMLElement | null): MapPick | undefined {
   const lat = Number(item?.dataset.pickLat);
   if (!item || !Number.isFinite(lng) || !Number.isFinite(lat)) return undefined;
 
-  // 핀 자리와 경로에 넘길 자리는 다를 수 있다 (POI는 표출용·진입로 좌표가 따로다).
+  // The pin position and the routing position can differ (a POI has separate display/entrance
+  // coordinates).
   const pinLng = Number(item.dataset.pinLng);
   const pinLat = Number(item.dataset.pinLat);
   const pinPosition: LngLatLike | undefined =
@@ -637,11 +686,11 @@ function readPick(item: HTMLElement | null): MapPick | undefined {
 }
 
 /**
- * 무언가를 기다리는 중임을 알린다.
+ * Shows that something is pending.
  *
- * 지도가 아직 없을 때만 화면을 덮는다. 이미 떠 있으면 아래쪽 띠로 알려 **지도를 계속
- * 보이게 둔다.** 영역 재조회는 서버를 한 번 왕복하므로, 그동안 덮어 버리면 그리기가
- * 끝나자마자 화면이 통째로 사라졌다가 돌아오는 것처럼 보인다.
+ * Covers the view only when there is no map yet. If one is shown, notify in the bottom strip and
+ * **keep the map visible.** An area re-query makes one server round trip; covering the map
+ * meanwhile makes the whole view seem to vanish and return as soon as drawing ends.
  */
 function setBusy(message: string): void {
   if (document.getElementById('map')) {
@@ -651,31 +700,32 @@ function setBusy(message: string): void {
   setStatus(message, 'loading');
 }
 
-/** 안내 띠의 결. `warn`은 되지 않거나 비어 있음을 알린다. */
+/** Tone of the hint strip. `warn` reports something that cannot be done or is empty. */
 type MapHintTone = 'info' | 'warn';
 
 /**
- * 안내 띠에 다는 버튼.
+ * Buttons on the hint strip.
  *
- * 띠는 본래 읽기만 하는 자리다. 다만 **지도에서 고르는 일은 지도 옆에서 끝나야** 한다 —
- * 경로 만들기에서 잘못 찍었을 때 레일을 다시 열어 모드를 끄게 하면 길이 멀다(실기 피드백).
+ * The strip is meant for reading only. But **picking on the map should finish beside the map**:
+ * after a wrong pick in route building, reopening the rail to turn the mode off is a long way
+ * round.
  */
 interface MapHintAction {
   label: string;
   onClick: () => void;
-  /** 권하는 쪽. 하나만 준다. */
+  /** The recommended one. Give only one. */
   primary?: boolean;
 }
 
 /**
- * 지도 위 안내를 아래쪽 띠로 띄운다. 지우려면 인자 없이 부른다.
+ * Shows a hint over the map in the bottom strip. Call with no arguments to clear it.
  *
- * **지도가 이미 떠 있을 때는 `setStatus` 대신 이것을 쓴다.** `.status`는 `inset: 0` +
- * 불투명이라 지도 대신 보여주는 자리다. 덮는 것은 물론 클릭까지 먹는다.
+ * **Use this instead of `setStatus` when a map is already shown.** `.status` is `inset: 0` and
+ * opaque, shown instead of the map: it covers the map and eats clicks too.
  *
- * **결이 둘이다** — `info`는 "하는 중·이렇게 하라", `warn`은 "되지 않는다·비어 있다".
- * 색은 CSS 토큰이 가른다(`--hint-*`). 지도 위라 글자와 색만으로 읽혀야 하므로, 되지 않는
- * 일을 알릴 때는 반드시 `warn`을 준다 (261016 리뷰).
+ * **There are two tones**: `info` is "in progress / do this", `warn` is "cannot / empty".
+ * CSS tokens set the colors (`--hint-*`). Over the map it must read by text and color alone, so
+ * always pass `warn` when reporting something that cannot be done.
  */
 function setMapHint(
   message?: string,
@@ -694,8 +744,8 @@ function setMapHint(
 
   if (actions.length === 0) return;
 
-  // **버튼에만 `pointer-events: auto`를 준다** (styles.css). 띠 전체가 클릭을 받으면
-  // 그 아래 지도가 먹통이 된다.
+  // **Only the buttons get `pointer-events: auto`** (styles.css). If the whole strip took clicks,
+  // the map below would go dead.
   const bar = document.createElement('div');
   bar.className = 'map-hint-actions';
   for (const action of actions) {
@@ -710,7 +760,7 @@ function setMapHint(
   hint.append(bar);
 }
 
-/** 지도를 다시 그릴 때 map-host를 비우므로(createMap) 없으면 다시 만든다. */
+/** Redrawing the map empties map-host (createMap), so recreate it if missing. */
 function ensureMapHintElement(): HTMLElement {
   const existing = document.getElementById('map-hint');
   if (existing) return existing;
@@ -724,12 +774,13 @@ function ensureMapHintElement(): HTMLElement {
 }
 
 /**
- * 호스트의 **정리 요청**을 받았을 때 (`ui/resource-teardown`).
+ * On the host's **teardown request** (`ui/resource-teardown`).
  *
- * 규격상 Host MUST에 속하지만 우리가 받는 것은 선택이다. 지도 SDK가 WebGL 컨텍스트와
- * 워커를 붙잡고 있으므로, 닫힐 때 컨테이너를 비워 놓아 준다. 그리는 중이었다면 그만둔다.
+ * The spec makes it a Host MUST, but handling it is optional for us. The map SDK holds a WebGL
+ * context and workers, so on close we empty the container to release them. Stop any drawing in
+ * progress.
  *
- * 비운 뒤에 새 결과가 와도 `createMap`이 컨테이너를 다시 만들므로 되살아난다.
+ * Even if new results arrive after emptying, `createMap` rebuilds the container and it comes back.
  */
 export function teardownView(): void {
   stopMapMode();
@@ -746,20 +797,20 @@ export function teardownView(): void {
 }
 
 /**
- * 도구가 불렸을 때. 결과는 아직 오지 않았다.
+ * When a tool is called. The result has not arrived yet.
  *
- * 이 표시가 있어야 **취소가 무엇을 걷는지가 눈에 보인다.** 없으면 도구가 도는 동안
- * 옛 결과가 그대로 떠 있어 취소를 받아도 지울 것이 없다.
+ * This indicator is what **makes visible what a cancel clears.** Without it, old results stay up
+ * while the tool runs, and a cancel has nothing to remove.
  */
 export function handleToolInput(): void {
   if (document.getElementById('map')) setMapHint('새 결과를 기다리는 중...');
 }
 
 /**
- * 도구 실행이 취소됐을 때.
+ * When a tool run is cancelled.
  *
- * 이걸 안 받으면 `~하는 중...`이 **영영 남는다.** 사용자가 중간에 멈춘 것이라
- * 결과는 오지 않고, 우리가 띄운 진행 표시를 걷어 줄 사람도 없다.
+ * Without handling this, "...in progress" **stays forever.** The user stopped midway, so no
+ * result comes and nobody else will clear the progress indicator we showed.
  */
 export function handleToolCancelled(): void {
   stopMapMode();
@@ -772,10 +823,11 @@ export function handleToolCancelled(): void {
 }
 
 /**
- * ② 템플릿 → 서버 도구.
+ * Step 2: template -> server tool.
  *
- * 지금 보고 있는 화면 영역으로 검색을 다시 돌린다. 모델을 거치지 않아 대화에 아무것도 남지 않는다.
- * 무엇을 했는지는 `tellModel`로 모델에게만 알린다 — 안 그러면 모델이 옛 결과로 답한다.
+ * Re-runs the search in the current view area. It bypasses the model, so nothing stays in the
+ * conversation. What was done is told only to the model via `tellModel`; otherwise the model
+ * answers from old results.
  */
 async function runAreaSearch(
   bounds: InaviBounds,
@@ -790,33 +842,33 @@ async function runAreaSearch(
   setBusy(`${label} 중...`);
 
   try {
-    // **처음 검색의 조건을 그대로 물려받고 영역만 바꾼다.** 분류·언어·정렬을 떨구면
-    // 같은 자리를 다시 찾았는데 다른 것이 나온다.
+    // **Inherit the original search's conditions and change only the area.** Dropping category,
+    // language or sort would return different results for the same place.
     const payload = await searchInBounds(args, bounds);
     await renderResult(payload, {
       area: {
         kind: 'polygon',
         path: rectanglePath(bounds.west, bounds.north, bounds.east, bounds.south),
       },
-      // **칠하지는 않는다.** 그 영역이 곧 지금 보고 있는 화면이라 파란 면이 지도를 통째로
-      // 덮을 뿐이다(실기 피드백). 화면을 맞추는 데만 쓴다.
+      // **Not painted.** The area is the current view, so a blue fill would just cover the whole
+      // map. Used only to fit the view.
       drawArea: false,
       kind: 'search',
-      // 이것도 `search_places`가 돌려준 결과다. 이어서 또 영역을 바꿀 수 있어야 한다.
+      // This is also a `search_places` result. It must allow changing the area again afterwards.
       searchTool: 'search_places',
     });
     void tellModel(`"${query}"로 ${label}을(를) 했다`, payload);
   } catch (error) {
-    // 결과가 없는 것(100)도 여기로 온다. 앞 결과를 그대로 두고 띠로만 알린다.
+    // No results (100) also lands here. Keep the previous results and notify only in the strip.
     reportProblem(displayText(error));
   }
 }
 
 /**
- * 쪽 넘김에 쓸 값. **통합 검색 결과에서만** 만든다 — 다른 도구는 쪽이 없다.
+ * Values for paging. Built **only for unified search results**: other tools have no pages.
  *
- * 전체 건수는 보고 있는 종류의 것을 쓴다(`poitotalcount`·`admtotalcount`). 둘을 합친
- * `totalcount`로 세면 장소만 보는 화면에서 넘길 쪽이 실제보다 많아진다.
+ * The total uses the kind being viewed (`poitotalcount`, `admtotalcount`). Counting the combined
+ * `totalcount` would show more pages than exist on a places-only view.
  */
 function pagerSpec(
   payload: ToolPayload,
@@ -837,8 +889,8 @@ function pagerSpec(
     count,
     total,
     onMove: (start) => {
-      // 어느 쪽으로 넘겼는지는 요약 줄에 그대로 적힌다. 되돌아간 것을 "다음 쪽"이라 적으면
-      // 무엇을 보고 있는지 어긋난다.
+      // The summary line states which page was reached. Labeling a step back as "next page"
+      // would misstate what is being viewed.
       const label = start > (args.startposition ?? 0) ? '다음 쪽' : '이전 쪽';
       void rerunSearch({ ...args, startposition: start || undefined }, label, tool);
     },
@@ -846,11 +898,11 @@ function pagerSpec(
 }
 
 /**
- * 레일에 올릴 고르는 줄. **결과를 만든 도구가 정한다.**
+ * Picker rows for the rail. **The tool that produced the result decides.**
  *
- * 통합 검색이면 언어, 자동차 경로면 탐색 기준·차종, 도보 경로면 이동 수단·탐색 기준,
- * 진입 지점이면 종류, 거리 행렬이면 교통이다. 바꿀 것이 없는 결과에서는 줄을
- * 만들지 않는다 — 고를 것이 없는 칸이 서면 눌러 보고서야 안다.
+ * Unified search: language; car route: criteria and vehicle type; walking route: travel mode and
+ * criteria; entry points: type; distance matrix: traffic. Results with nothing to change get no
+ * row: a cell with nothing to pick is only discovered by clicking it.
  */
 function railSelects(
   canSearchArea: boolean,
@@ -873,7 +925,8 @@ function railSelects(
 
   if (kind !== 'route') return undefined;
 
-  // 자동차와 도보는 한 렌더러를 쓰지만 옵션이 다르다 — 서버가 적어 보낸 원래 값으로 가른다.
+  // Car and walking share a renderer but differ in options; split by the original value the server
+  // wrote.
   const args = getSearchArguments() as Record<string, unknown>;
   if (options.carRoute) {
     return routeOptionSelects(args as RouteArguments, (next) => {
@@ -885,7 +938,7 @@ function railSelects(
   });
 }
 
-/** 옵션을 갈아 끼워 **같은 경로를 다시 부른다.** 자리 이름(`places`)은 그대로 물려받는다. */
+/** Swaps options and **re-calls the same route.** Place names (`places`) are inherited as-is. */
 async function runRouteWith(
   next: Record<string, unknown>,
   options: RenderOptions,
@@ -904,8 +957,8 @@ async function runRouteWith(
 }
 
 /**
- * 옵션 한 칸을 갈아 끼워 **같은 도구를 다시 부른다** (진입 지점의 종류, 거리 행렬의 교통).
- * 렌더러와 자리 이름(`places`)은 앞 결과의 것을 그대로 쓴다.
+ * Swaps one option and **re-calls the same tool** (entry point type, distance matrix traffic).
+ * The renderer and place names (`places`) are reused from the previous result.
  */
 async function runOptionToolWith(
   tool: OptionTool,
@@ -926,11 +979,11 @@ async function runOptionToolWith(
 }
 
 /**
- * 결과 언어를 고르는 줄.
+ * Picker row for the result language.
  *
- * **같은 질의어로 결과가 그대로 온다** — 판교역 스타벅스 9건이 네 언어에서 좌표까지
- * 한 건도 어긋나지 않았고 이름만 번역돼 왔다(2026-10-19 실측). 그래서 쪽수도 그대로 둔다.
- * `ko`가 아니면 서버가 다국어 API로 갈라 부른다 (search.tool.ts).
+ * **The same query returns the same results**: nine Starbucks near Pangyo Station matched in all
+ * four languages down to coordinates, with only names translated (measured 2026-10-19). So paging
+ * is kept. For anything but `ko` the server calls the multilingual API instead (search.tool.ts).
  */
 function languageSelect(): RailSelect {
   const args = getSearchArguments();
@@ -951,10 +1004,11 @@ function languageSelect(): RailSelect {
 }
 
 /**
- * 쪽수·언어를 갈아 끼워 **같은 검색을 다시 부른다.**
+ * Swaps page or language and **re-calls the same search.**
  *
- * 영역 재검색(`runAreaSearch`)과 한 통로를 쓴다 — 다른 것은 무엇을 갈아 끼우느냐뿐이다.
- * 검색 영역은 인자에서 다시 뽑으므로, 영역을 바꾼 뒤 쪽을 넘겨도 그 영역이 그대로 그려진다.
+ * Shares one path with area re-search (`runAreaSearch`); only what gets swapped differs.
+ * The search area is re-extracted from the arguments, so paging after an area change still draws
+ * that area.
  */
 async function rerunSearch(
   next: SearchArguments,
@@ -966,13 +1020,14 @@ async function rerunSearch(
   try {
     const payload = await runSearch(next, tool);
     await renderResult(payload, {
-      // 지오코딩은 렌더러가 따로다. 도구에서 렌더러를 고른다.
+      // Geocoding has its own renderer. Pick the renderer from the tool.
       kind: tool === 'geocode_address' ? 'geocode' : 'search',
       area: toSearchArea(getSearchArguments()),
-      // **칠할지는 앞 결과를 따른다.** 화면을 다시 찾은 뒤라면 그 영역이 곧 화면이라 칠하지
-      // 않았는데, 쪽을 넘기자 파란 면이 되살아났다(실기 피드백). 조건만 물려받고 영역은 그대로다.
+      // **Whether to paint follows the previous result.** After searching the view, the area was
+      // the view and unpainted, yet paging revived the blue fill. Only conditions
+      // carry over.
       drawArea: lastRender?.options.drawArea,
-      // 같은 도구가 돌려준 결과다. 이어서 또 넘길 수 있어야 한다.
+      // A result from the same tool. It must allow paging again afterwards.
       searchTool: tool,
     });
     void tellModel(`${label}으로 검색을 다시 했다`, payload);
@@ -982,10 +1037,10 @@ async function rerunSearch(
 }
 
 /**
- * 요약 줄과 목록을 패널에 꽂는다.
+ * Inserts the summary line and list into the panel.
  *
- * **요약은 결과가 말하는 것만 적는다** — `장소 30건 · 전체 460건`. 무엇을 해서 얻은
- * 결과인지를 덧붙이면 좁은 패널에서 두 줄로 접혀 건수가 밀려난다(실기 피드백).
+ * **The summary states only what the result says**: "30 places / 460 total". Adding how the
+ * result was obtained wraps to two lines in the narrow panel and pushes the counts out.
  */
 function fillPanel(
   summary: string,
@@ -1001,7 +1056,8 @@ function fillPanel(
 
   attachDetailToggles(list);
 
-  // 목록은 매번 새로 그려지지만 요소 자체는 그대로다. 위임 리스너는 한 번만 건다.
+  // The list is redrawn each time but the element itself stays. The delegated listener is attached
+  // once.
   if (!sendButtonsAttached) {
     attachSendButtons(list, () => {
       reportProblem(SEND_FAILED_TEXT);
@@ -1010,7 +1066,8 @@ function fillPanel(
   }
 
   document.body.classList.add('has-result');
-  // 목록이 꽂힌 뒤라야 항목을 셀 수 있다. 핀 수와 맞을 때만 이어진다.
+  // Items can be counted only after the list is inserted. Linked only when it matches the pin
+  // count.
   linkMarkersToList(list, link);
   attachPanelToggle();
   attachPickListener();
@@ -1018,10 +1075,11 @@ function fillPanel(
 }
 
 /**
- * 패널 머리의 손잡이 둘(목록 펼치기·접기, 결과 좁히기)에 리스너를 한 번만 건다.
+ * Attaches listeners once to the two handles in the panel header (expand/collapse list, narrow
+ * results).
  *
- * 호스트가 주는 영역은 어느 서버든 같은 크기라(실연동 확인) 목록을 접으면 요약 한 줄만
- * 남겨 지도에 넓이를 돌려준다.
+ * The host gives every server the same area, so collapsing the list leaves one
+ * summary line and gives the width back to the map.
  */
 function attachPanelToggle(): void {
   if (panelToggleAttached) return;
@@ -1032,7 +1090,7 @@ function attachPanelToggle(): void {
   });
 
   const filterToggle = requireElement('filter-toggle');
-  // 아이콘은 한 번만 넣는다. 깔때기 하나로 "결과 좁히기"를 뜻한다 (icons.ts).
+  // Insert the icon once. A funnel alone means "narrow results" (icons.ts).
   filterToggle.innerHTML = icon('filter');
   filterToggle.setAttribute('aria-label', '결과 좁히기');
   filterToggle.addEventListener('click', () => {
@@ -1044,10 +1102,10 @@ function attachPanelToggle(): void {
 }
 
 /**
- * ② 결과 좁히기 칸을 여닫는다.
+ * Opens/closes the step 2 "narrow results" cell.
  *
- * 고를 것이 없으면 손잡이까지 감춘다 — 누를 때마다 빈 칸만 열리면 거짓말이 된다.
- * 펼침 여부(`filtersOpen`)는 결과가 바뀌어도 유지한다. 목록과 같은 규칙이다.
+ * With nothing to pick, even the handle is hidden: opening an empty cell on every click would be a
+ * lie. The expanded state (`filtersOpen`) persists across results, same rule as the list.
  */
 function applyFilterState(hasFilters: boolean): void {
   const toggle = requireElement('filter-toggle');
@@ -1058,11 +1116,14 @@ function applyFilterState(hasFilters: boolean): void {
   toggle.classList.toggle('is-active', open);
   toggle.setAttribute('aria-expanded', String(open));
 
-  // 지도가 쓸 수 있는 넓이가 달라졌다. 캔버스가 스스로 줄자를 다시 재지 않는다.
+  // The map's usable width changed. The canvas does not re-measure itself.
   notifyResize();
 }
 
-/** 펼친 패널이 지도 왼쪽을 덮는 너비를 재서 그만큼 비킨다 (fit-area.ts의 `fitPadding`). */
+/**
+ * Measures how far the expanded panel covers the map's left side and avoids it (`fitPadding` in
+ * fit-area.ts).
+ */
 function panelAwarePadding(): FitPadding {
   const mapRect = requireElement('map').getBoundingClientRect();
   if (!listOpen) return fitPadding(mapRect.width, undefined);
@@ -1072,10 +1133,10 @@ function panelAwarePadding(): FitPadding {
 }
 
 /**
- * 결과 목록을 위아래로 여닫는다.
+ * Opens/closes the result list vertically.
  *
- * 접으면 요약 한 줄만 남아 지도를 가장 적게 가린다. 좌우 서랍은 같은 패널을 여닫는
- * 손잡이가 둘이 되어 헷갈렸으므로 되살리지 않는다.
+ * Collapsed, only one summary line remains, covering the map the least. A side drawer meant two
+ * handles toggling the same panel, which confused people, so it is not revived.
  */
 function applyListState(): void {
   document.body.classList.toggle('list-collapsed', !listOpen);
@@ -1087,11 +1148,11 @@ function applyListState(): void {
   listToggle.classList.toggle('is-active', listOpen);
   listToggle.setAttribute('aria-expanded', String(listOpen));
 
-  // 지도가 쓸 수 있는 넓이가 달라졌다. 캔버스가 스스로 줄자를 다시 재지 않는다.
+  // The map's usable width changed. The canvas does not re-measure itself.
   notifyResize();
 }
 
-/** 이전 결과의 오버레이가 남지 않도록 지도 컨테이너를 새로 만든다. */
+/** Recreates the map container so overlays from the previous result do not linger. */
 function createMap(inavi: InaviNamespace): InaviMap {
   const host = requireElement('map-host');
   host.innerHTML = '<div id="map"></div>';
@@ -1102,7 +1163,8 @@ function createMap(inavi: InaviNamespace): InaviMap {
 export function setStatus(message: string, kind: 'loading' | 'error' | 'empty'): void {
   const status = ensureStatusElement();
   status.className = `status status--${kind}`;
-  // 글자를 한 겹 감싸 둔다 — 실패일 때 그 겹이 카드가 된다 (styles.css의 `.status-text`).
+  // Wrap the text in one layer; on failure that layer becomes the card (`.status-text` in
+  // styles.css).
   status.innerHTML = `<span class="status-text">${escapeHtml(message)}</span>`;
   status.hidden = false;
 }
@@ -1113,7 +1175,7 @@ function clearStatus(): void {
   status.textContent = '';
 }
 
-/** createMap이 map-host를 비우면서 status 요소도 함께 사라지므로 필요할 때 다시 만든다. */
+/** createMap empties map-host, removing the status element too, so recreate it when needed. */
 function ensureStatusElement(): HTMLElement {
   const existing = document.getElementById('status');
   if (existing) return existing;

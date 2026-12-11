@@ -1,14 +1,15 @@
 /*
- * 톤 — 지도 마커와 같은 **푸른 계열**.
+ * Tone: the same **blue family** as the map markers.
  *
- * 무채색으로 두면 파란 마커·검색 영역과 패널이 따로 논다. `--accent`를 장소 핀과 같은
- * 색(`#3F62E0`)으로 맞춘다.
+ * With neutral grays, the panel feels detached from the blue markers and search area. `--accent`
+ * matches the place pin color (`#3F62E0`).
  *
- * `--accent`는 **칠하는 면**(켜진 모드·고른 항목·순번)의 색이고 `--accent-fg`는 그 위의
- * 글자색이다. 어두운 테마에서는 한 단계 밝은 파랑을 쓰되 글자는 양쪽 모두 흰색이다.
+ * `--accent` is the color of **filled surfaces** (active mode, picked item, index) and
+ * `--accent-fg` the text on them. The dark theme uses a one-step lighter blue, but the text is
+ * white in both.
  *
- * `--hover`는 바탕 위에 겹치는 손가락 자국이다. `--surface`로 쓰면 어두운 테마에서 바탕과
- * 거의 같아 눌릴 수 있는 줄 모른다 (실기 피드백).
+ * `--hover` is a fingerprint layered over the background. Using `--surface` is nearly identical to
+ * the background in the dark theme, so nothing looks clickable.
  */
 :root {
   --bg: #ffffff;
@@ -18,11 +19,12 @@
   --surface: #f2f5fa;
   --hover: #e3ebf9;
   /*
-   * 겹쳐 칠하는 막. **밝은 바탕에는 검정을, 어두운 바탕에는 흰색을** 얹는다.
+   * Overlay layer. Lays **black on light backgrounds and white on dark ones**.
    *
-   * 한 가지 색으로는 두 테마를 못 덮는다 — 반투명 파랑을 썼더니 흰 바탕에서는 밝기가
-   * 크게 바뀌어 잘 보였지만, 검은 바탕에서는 변화가 몇 %에 그쳐 **사실상 안 보였다**
-   * (실기에서 세 번 확인). 바탕이 밝으면 어둡게, 어두우면 밝게가 유일하게 양쪽에서 통한다.
+   * One color cannot serve both themes: translucent blue changed brightness a lot on white and
+   * showed well, but on black the change was a few percent, **effectively invisible**
+   * (checked three times). Darker on light, lighter on dark is the only thing that works
+   * on both.
    */
   --overlay: rgb(17 24 39 / 7%);
   --overlay-strong: rgb(17 24 39 / 12%);
@@ -30,26 +32,28 @@
   --accent-fg: #ffffff;
   --danger: #d93025;
   /*
-   * 지도 위 안내 띠. **사이드바가 아니라 지도 위에 뜨는 자리라 색을 따로 둔다.**
+   * Hint strip over the map. **It floats over the map, not the sidebar, so it has its own colors.**
    *
-   * `--surface`·`--border`를 그대로 썼더니 어두운 테마에서 야간 지도와 거의 같은 남색이라
-   * 띠가 있는 줄도 몰랐다 (261016 리뷰). 뚜렷한 테로 지도와 가르고, 주의는 호박색으로
-   * 가른다 — 빨강은 "고장"으로 읽혀 결과 없음에 과하다.
+   * Reusing `--surface`/`--border` made it nearly the same navy as the night map in the dark theme,
+   * so the strip went unnoticed. A distinct rim sets it apart from the map, and warnings use amber:
+   * red reads as "broken", too strong for no results.
    */
   /*
-   * 띠는 지도 위에 겹치므로 **비친다.** 92% → 74% → 55%로 내려도 불투명해 보인다는
-   * 피드백을 세 번 받아 **20%로 정했다**(2026-10-20). 거의 유리창이다.
+   * The strip overlaps the map, so it is **see-through.** Even lowered 92% -> 74% -> 55% it still
+   * looked opaque, per three rounds of feedback, so **20% was chosen** (2026-10-20). Nearly glass.
    *
-   * 이 값에서 글자를 지탱하는 것은 면이 아니라 **굵은 글자(13px·600)와 뒤를 흐리는 것**
-   * 둘뿐이다 — `backdrop-filter`를 빼거나 글자를 가늘게 하면 그 자리에서 무너진다.
+   * At this value the text is held up not by the fill but by just two things: **bold text
+   * (13px, 600) and blurring what is behind**. Drop `backdrop-filter` or thin the text and it
+   * collapses.
    */
   --hint-bg: rgb(255 255 255 / 20%);
   --hint-fg: #101624;
   --hint-border: #aebbd0;
   /*
-   * 주의는 **면을 채운다.** 옅은 크림 바탕에 갈색 글자로 두었더니 밝은 지도와 명도가
-   * 비슷해 면이 떠오르지 않았다 (실기 확인). 띠는 **지도와 반대 명도**여야 읽힌다 —
-   * 밝은 지도 위에서는 짙게 채우고 글자를 희게 한다. 흰 글자 대비 5.8:1이다.
+   * Warnings **fill the surface.** Brown text on pale cream had lightness similar to the light map,
+   * so the surface did not stand out. The strip must have **the opposite
+   * lightness to the map**: on a light map, fill dark with white text. 5.8:1 contrast with white
+   * text.
    */
   --hint-warn-bg: #a8490a;
   --hint-warn-fg: #ffffff;
@@ -59,11 +63,11 @@
 }
 
 /*
- * 어두운 테마.
+ * Dark theme.
  *
- * `body.theme-dark`를 **함께** 건다. 색 변수는 상속으로 내려오므로, `:root`보다 한 칸
- * 안쪽인 `body`에서 정한 값이 호스트가 `:root`에 꽂은 인라인 변수보다 가깝다 — 어느 쪽이
- * 이기든 우리 값이 쓰인다 (theme.ts의 `applyTheme`).
+ * Also set on `body.theme-dark`. Color variables inherit, so values set on `body`, one level
+ * inside `:root`, are closer than the inline variables the host puts on `:root`; whichever side
+ * wins, our values apply (`applyTheme` in theme.ts).
  */
 :root[data-theme='dark'],
 :root.dark,
@@ -79,7 +83,7 @@ body.theme-dark {
   --accent: #5c7df0;
   --accent-fg: #ffffff;
   --danger: #ff6b61;
-  /* 야간 지도가 남색이라 `--surface`(#141c2e)로는 묻힌다. 밝은 글자와 밝은 테로 가른다. */
+  /* The night map is navy, so `--surface` (#141c2e) blends in. Use light text and rim. */
   --hint-bg: rgb(21 29 52 / 20%);
   --hint-fg: #f3f7ff;
   --hint-border: #51628c;
@@ -95,13 +99,13 @@ body.theme-dark {
 }
 
 /*
- * **`hidden`을 `display`로 덮지 않는다.**
+ * **Do not let `display` override `hidden`.**
  *
- * `hidden` 속성은 UA 스타일시트의 `display: none`일 뿐이라, 우리가 그 요소에 `display`를
- * 적으면 조용히 덮인다 — 접어 둔 `상세`가 처음부터 다 보였다(실기 피드백). 같은 함정이
- * `.pager`·`.status`·`.head-button`에도 있었다. 자리마다 `[hidden]`을 덧적는 대신
- * **여기 한 줄로 막는다.** `!important`를 쓰는 몇 안 되는 자리다 — `hidden`은 "보이지
- * 않는다"는 뜻이고 그보다 센 말은 없다.
+ * The `hidden` attribute is just `display: none` from the UA stylesheet, so writing `display` on
+ * that element silently overrides it: collapsed "details" showed from the start.
+ * The same trap existed in `.pager`, `.status` and `.head-button`. Instead of adding `[hidden]` at
+ * every spot, **one line here blocks it.** One of the few places using `!important`: `hidden` means
+ * "not shown", and nothing outranks that.
  */
 [hidden] {
   display: none !important;
@@ -157,10 +161,10 @@ body {
   color: var(--danger);
 }
 
-/* 실패는 **카드 한 장**으로 보인다 — 안내 띠와 같은 문법이다(테 · 바탕 · 굵은 글자).
-   빨강 글자 한 줄만 두었더니 어두운 테마에서 읽히지 않았다 (261016 리뷰).
-   띠와 달리 여기는 지도 대신 덮는 자리라 호박색이 아니라 `--danger` 계열을 쓴다 —
-   지도를 아직 그리지 못한 고장이기 때문이다. */
+/* A failure shows as **a single card**, the same grammar as the hint strip (rim, fill, bold text).
+   A single line of red text was unreadable in the dark theme.
+   Unlike the strip, this covers the map's place, so it uses the `--danger` family, not amber:
+   it is a breakage where the map could not be drawn yet. */
 .status--error .status-text {
   max-width: 440px;
   padding: 12px 14px;
@@ -173,43 +177,43 @@ body {
   line-height: 1.6;
 }
 
-/* 지도 위 안내 띠 (경로 만들기 안내 · 재조회 대기).
-   `.status`는 **지도 대신** 보여주는 자리라 `inset: 0`으로 화면을 덮고 클릭까지 먹는다.
-   그리는 중에는 지도가 보여야 하고 클릭이 지도까지 닿아야 하므로 따로 둔다. */
+/* Hint strip over the map (route building hint, waiting for a re-query).
+   `.status` is shown **instead of the map**, so it covers the view with `inset: 0` and eats clicks.
+   While drawing, the map must stay visible and clicks must reach it, so this is separate. */
 .map-hint {
   position: absolute;
-  /* **오른쪽 아래.** 왼쪽 아래도 가운데도 결과 패널에 가렸다 — 패널이 왼쪽 위에서
-     아래까지 쓰기 때문이다(실기 피드백 2회). 로고·축척이 맨 아래에 있으므로 그 위로
-     올려 둔다. */
+  /* **Bottom right.** Bottom left and center were both covered by the result panel, which spans
+     from top left to bottom. Logo and scale sit at the very bottom,
+     so it goes above them. */
   right: 12px;
   bottom: 42px;
   max-width: min(340px, 56%);
   z-index: 6;
-  /* 이게 없으면 띠가 지도 클릭을 가로챈다 — 경로 만들기는 지도를 클릭해 고른다. */
+  /* Without this the strip steals map clicks, and route building picks by clicking the map. */
   pointer-events: none;
   padding: 9px 12px;
   border: 1px solid var(--hint-border);
   border-radius: 8px;
   background: var(--hint-bg);
   color: var(--hint-fg);
-  /* 12px·반투명이면 지도 위에서 읽히지 않는다 (261016 리뷰). 글자를 키우고 굵게 한다.
-     `opacity`는 글자까지 함께 흐려지므로 쓰지 않는다 — 면의 투명도는 `--hint-bg`가 정한다. */
+  /* At 12px and translucent it is unreadable over the map. Text is larger and bold.
+     `opacity` would fade the text too, so it is unused; `--hint-bg` sets fill transparency. */
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.01em;
   text-align: center;
-  /* 줄을 나눠 적은 안내(`출발 → 도착` / `물어볼까요?`)를 그대로 보인다. */
+  /* Shows hints written on separate lines ("start -> end" / "ask?") as-is. */
   white-space: pre-line;
   box-shadow: 0 2px 10px rgb(0 0 0 / 22%);
-  /* 흐리지 않으면 지도 글자가 띠 글자와 겹쳐 둘 다 읽히지 않는다. 투명할수록 더 흐린다. */
+  /* Unblurred, map labels overlap the strip text and neither reads. More transparent, more blur. */
   backdrop-filter: blur(10px);
 }
 
 /*
- * 띠에 다는 버튼 (경로 만들기의 확인·취소).
+ * Buttons on the strip (confirm/cancel for route building).
  *
- * **띠 자체는 `pointer-events: none`으로 두고 버튼에만 되돌린다.** 띠 전체가 클릭을
- * 받으면 그 아래 지도가 먹통이 된다 — 경로 만들기는 지도를 클릭해 고르는 모드다.
+ * **The strip itself is `pointer-events: none`; only the buttons get it back.** If the whole strip
+ * took clicks, the map below would go dead, and route building picks by clicking the map.
  */
 .map-hint-actions {
   display: flex;
@@ -235,14 +239,14 @@ body {
   background: var(--overlay);
 }
 
-/* 권하는 쪽 하나. 나머지와 색으로 갈라 둔다. */
+/* The one recommended action. Set apart from the rest by color. */
 .map-hint-button.is-primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
 }
 
-/* 주의 — 되지 않거나 비어 있음을 알릴 때. 안내와 **색으로** 갈린다. */
+/* Warning: when something cannot be done or is empty. Distinguished from hints **by color**. */
 .map-hint[data-tone='warn'] {
   border-color: var(--hint-warn-border);
   background: var(--hint-warn-bg);
@@ -250,10 +254,11 @@ body {
 }
 
 /*
- * `현재 지도에서 재검색` — 지도 아래 가운데에 떠 있는 알약 버튼 (research-button.ts).
+ * "Search this area again": a pill button floating at the bottom center of the map
+ * (research-button.ts).
  *
- * **지도를 움직였을 때만 뜬다.** 늘 떠 있으면 방금 받은 결과를 그대로 두고도 다시 찾으라고
- * 권하는 꼴이 되고, 지도 아래쪽을 늘 가린다.
+ * **Shown only after the map moves.** Always showing it would urge a new search while leaving the
+ * results just received untouched, and would always cover the bottom of the map.
  */
 .research-button {
   position: absolute;
@@ -287,20 +292,20 @@ body {
   display: inline-flex;
 }
 
-/* 지도 클릭 모드가 돌 때는 감춘다. 안내 띠와 겹치면 둘 다 못 읽는다. */
+/* Hidden while a map click mode runs. Overlapping the hint strip makes both unreadable. */
 body.map-mode-on .research-button {
   display: none;
 }
 
-/* 결과 패널.
-   호스트가 주는 영역은 어느 서버든 같은 크기라(실연동 확인) 지도에 넓이를 몰아준다.
+/* Result panel.
+   The host gives every server the same area, so width goes to the map.
 
-   **왼쪽에 둔다.** SDK가 줌·콤파스를 오른쪽 위에, 로고·축척을 오른쪽 아래에 그린다.
-   오른쪽에 두면 패널을 접어도 손잡이가 ＋ 버튼을 가린다(실기 확인). 지도 조작 아이콘은
-   그 SDK 컨트롤 아래에 이어 붙였다 (map-rail.ts).
+   **It sits on the left.** The SDK draws zoom and compass top right, logo and scale bottom right.
+   On the right, even the collapsed panel's handle covers the + button. Map
+   control icons stack below those SDK controls (map-rail.ts).
 
-   아래에 두지 않는 이유 — 전체화면에서는 호스트의 프롬프트 입력창이 화면 아래 가운데에
-   떠서 목록을 가린다. 실기에서 확인했다. */
+   Why not at the bottom: in fullscreen the host's prompt input floats at the bottom center
+   and covers the list. */
 .panel {
   position: absolute;
   top: 8px;
@@ -309,9 +314,9 @@ body.map-mode-on .research-button {
   display: none;
   flex-direction: row;
   align-items: stretch;
-  /* 지도가 주인공이다. 한 줄을 접고 나서 너비도 함께 줄였다 (실기 피드백). */
+  /* The map is the star. After collapsing one row, the width shrank too. */
   width: min(286px, 46%);
-  /* 아래를 비워 둔다. 전체화면에서는 호스트의 프롬프트 입력창이 그 자리에 온다. */
+  /* Leave the bottom free. In fullscreen the host's prompt input goes there. */
   max-height: calc(100% - 64px);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -328,8 +333,8 @@ body.map-mode-on .research-button {
   overflow: hidden;
 }
 
-/* 요약 글자(12px)는 손잡이(24px)보다 낮다. 위로 붙이면 글자만 3px쯤 떠서 띠 안에서
-   어긋나 보인다 — 가운데로 맞춘다 (실기 피드백). */
+/* Summary text (12px) is shorter than the handle (24px). Aligned to the top, the text floats ~3px
+   and looks off within the bar, so center it. */
 .panel-head {
   display: flex;
   gap: 8px;
@@ -349,7 +354,7 @@ body:not(.list-collapsed) .panel-head {
   font-size: 12px;
 }
 
-/* 요약 오른쪽에 붙는 손잡이 둘 (결과 좁히기 · 목록 열기). */
+/* The two handles right of the summary (narrow results, open list). */
 .panel-head-actions {
   display: flex;
   flex: 0 0 auto;
@@ -371,8 +376,8 @@ body:not(.list-collapsed) .panel-head {
   cursor: pointer;
 }
 
-/* 위 줄의 `display: flex`가 `hidden`을 덮는 함정. 맨 위의 전역 `[hidden]` 규칙이 이미
-   막으므로 여기는 겹쳐 둔 방어다. */
+/* The trap where the `display: flex` above overrides `hidden`. The global `[hidden]` rule at the
+   top already blocks it, so this is a redundant safeguard. */
 .head-button[hidden] {
   display: none;
 }
@@ -395,7 +400,7 @@ body:not(.list-collapsed) .panel-head {
 }
 
 #result-list {
-  /* 목록만 줄어든다. 그래야 아래 붙은 쪽 넘김이 밀려나지 않는다 (pager.ts). */
+  /* Only the list shrinks, so the pager attached below is not pushed out (pager.ts). */
   flex: 0 1 auto;
   min-height: 0;
   margin: 0;
@@ -404,13 +409,13 @@ body:not(.list-collapsed) .panel-head {
   list-style: none;
 }
 
-/* 첫 결과가 오기 전에는 빈 카드를 띄우지 않는다. */
+/* No empty card before the first result arrives. */
 body.has-result .panel {
   display: flex;
 }
 
-/* 경로 만들기 모드 — 목록 항목을 눌러 출발·도착을 고를 수 있음을 보인다.
-   안내 문구만으로는 목록도 고르는 곳이라는 걸 알아채기 어려웠다 (실기 피드백). */
+/* Route building mode: shows that list items can be clicked to pick start/end.
+   The hint text alone did not show that the list is a place to pick too. */
 body.route-mode #result-list .result-item {
   cursor: pointer;
 }
@@ -419,8 +424,8 @@ body.route-mode #result-list .result-item:hover {
   background: var(--overlay);
 }
 
-/* 고르는 동안에는 `대화로`를 접는다. 목록의 일이 **고르는 것** 하나로 좁아지는 자리이고,
-   버튼 둘이 나란히 서면 장소 이름이 설 자리가 두 글자로 줄어든다 (실기 피드백). */
+/* While picking, "to conversation" is folded. The list's job narrows to **picking** alone, and two
+   buttons side by side shrink the place name to two characters. */
 body.route-mode #result-list .send-button {
   display: none;
 }
@@ -430,8 +435,8 @@ body.route-mode #result-list .result-item::after {
   flex: 0 0 auto;
   align-self: center;
   padding: 2px 5px;
-  /* 자리 색은 지도 핀과 같은 것을 JS가 넘겨 준다 (render-host.ts의 paintPick).
-     색을 여기 적으면 map-colors.ts와 갈린다. */
+  /* JS passes the slot color, same as the map pin (paintPick in render-host.ts).
+     Writing the color here would diverge from map-colors.ts. */
   border: 1px dashed var(--pick-color, var(--accent));
   border-radius: 6px;
   color: var(--pick-color, var(--accent));
@@ -443,8 +448,8 @@ body.route-mode.route-step-end #result-list .result-item::after {
   content: '도착지';
 }
 
-/* 목록 ↔ 마커 잇기 (marker-link.ts). 한쪽에 마우스를 올리면 다른 쪽도 함께 도드라진다.
-   호버와 같은 이유로 반투명을 쓴다 — 호스트가 바탕색을 바꿔도 그만큼 밝아진다. */
+/* List <-> marker linking (marker-link.ts). Hovering one highlights the other too.
+   Translucent for the same reason as hover: it adapts even if the host changes the background. */
 #result-list .result-item.is-linked {
   background: var(--overlay-strong);
   box-shadow: inset 3px 0 0 var(--accent);
@@ -454,11 +459,11 @@ body.route-mode.route-step-end #result-list .result-item::after {
   background: var(--overlay);
 }
 
-/* 고른 지점은 자국을 남긴다. 꼬리표 글자만 바뀌어서는 무엇을 골랐는지 알아채기
-   어려웠다 (실기 피드백).
-   `:hover`·`.is-linked`와 특정도가 같고 `::after`도 두 번 쓰므로,
-   **반드시 위의 모든 `.result-item` 규칙 뒤에** 둔다 — 앞에 두면 `도착지로` 글자가
-   고른 줄에까지 그대로 남는다 (실기 피드백). */
+/* A picked point leaves a mark. With only the tag text changing it was hard to tell what was
+   picked.
+   It has the same specificity as `:hover`/`.is-linked` and also uses `::after`, so it
+   **must come after all `.result-item` rules above**: placed earlier, the "set as end" text
+   stays on the picked row. */
 #result-list .result-item.is-picked {
   background: var(--pick-tint);
   box-shadow: inset 3px 0 0 var(--pick-color);
@@ -466,7 +471,7 @@ body.route-mode.route-step-end #result-list .result-item::after {
   animation: pick-flash 420ms ease-out;
 }
 
-/* 누른 순간을 알린다 — 글자만 바뀌면 눌린 줄 모른다. */
+/* Signals the moment of pressing; with only the text changing, the press goes unnoticed. */
 @keyframes pick-flash {
   0% {
     background: var(--pick-color);
@@ -477,12 +482,12 @@ body.route-mode.route-step-end #result-list .result-item::after {
   }
 }
 
-/* 고른 줄은 `도착지로` 권유를 거두고 **무엇으로 골랐는지**를 적는다. */
+/* A picked row drops the "set as end" prompt and states **what it was picked as**. */
 body.route-mode #result-list .result-item.is-picked::after {
   content: attr(data-picked-as);
   border-style: solid;
   background: var(--pick-color);
-  /* 채운 바탕 위의 글자. 테마를 타는 값이 아니라 대비를 위한 흰색이다. */
+  /* Text on a filled background. Not a theme value but white for contrast. */
   color: #fff;
 }
 
@@ -493,7 +498,7 @@ body.route-mode #result-list .result-item.is-picked::after {
   filter: drop-shadow(0 2px 4px rgb(0 0 0 / 45%));
 }
 
-/* 접으면 요약 줄만 남고 지도가 전체를 쓴다. */
+/* Collapsed, only the summary row remains and the map takes the whole area. */
 body.list-collapsed #result-list {
   display: none;
 }
@@ -501,33 +506,34 @@ body.list-collapsed #result-list {
 .result-item {
   cursor: pointer;
   display: flex;
-  /* 꼬리표·버튼이 좁을수록 장소 이름이 넓게 선다. 이름이 접히는 자리가 곧 줄 수다. */
+  /* The narrower the tags and buttons, the wider the place name. Name wrapping sets row count. */
   gap: 6px;
   padding: 7px 8px;
   border-bottom: 1px solid var(--border);
 }
 
-/* 이름은 목록에서 가장 먼저 읽는 값이다. 패널 기본(14px)보다 한 단계만 줄인다.
-   `스타벅스(판교알파돔타워점)`처럼 띄어쓰기 없는 긴 이름은 어디선가 끊을 수밖에 없는데,
-   마지막 줄에 `점)` 한 토막만 남으면 눈에 걸린다 — 브라우저가 줄을 고르게 나누게 한다. */
+/* The name is the first value read in the list. One step smaller than the panel default (14px).
+   Long names without spaces, like a store name with its branch in parentheses, must break
+   somewhere,
+   and a lone `)` fragment on the last line is jarring, so let the browser balance the lines. */
 .result-body strong {
   font-size: 13px;
   line-height: 1.4;
   text-wrap: pretty;
 }
 
-/* 순번 배지. **지도 마커 그림을 그대로 깐다** — 흰 테와 흰 속 원까지 같아야 목록 줄과
-   지도의 핀이 한눈에 맞물린다 (실기 피드백). 그림은 `render/pin.ts`가 만든 것과 같은
-   SVG이고 색만 인라인으로 온다.
+/* Index badge. **Lays the map marker art as-is**: only the same white rim and white inner circle
+   let list rows and map pins match at a glance. The art is the same SVG
+   `render/pin.ts` makes; only the color comes inline.
 
-   크기는 지도 마커(32×44)와 **같은 비율**을 지킨다. 비율이 1:1이면 같은 물방울인데
-   뚱뚱해 보인다(실기 피드백). 글자는 흰 원 안에 앉으므로 **핀과 같은 색**이다.
-   줄 높이를 먹지 않도록 세로 여백을 주지 않는다. */
+   Size keeps **the same ratio** as the map marker (32x44). At 1:1 the same drop looks
+   fat. Text sits inside the white circle, so it is **the pin's color**.
+   No vertical padding, so it does not eat row height. */
 .result-index,
 .stat-badge {
   position: relative;
   flex: 0 0 auto;
-  /* `background` 한 줄로 적으면 `background-image`까지 `none`으로 되돌린다. 낱개로 적는다. */
+  /* The `background` shorthand would reset `background-image` to `none`. Write longhands. */
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
@@ -551,7 +557,7 @@ body.list-collapsed #result-list {
   height: 30px;
 }
 
-/* 화살표 배지. 그림이 정사각이라 핀의 32:44 비율을 쓰면 찌그러진다. */
+/* Arrow badge. The art is square, so the pin's 32:44 ratio would distort it. */
 .result-index.is-arrow {
   width: 26px;
   height: 26px;
@@ -561,13 +567,13 @@ body.list-collapsed #result-list {
   font-size: 9px;
 }
 
-/* 두 자리 이상은 흰 원 안에 들어가도록 줄인다 (지도 마커의 `small-text`와 같은 규칙). */
+/* Two or more digits are shrunk to fit the white circle (as with map markers' `small-text`). */
 .result-index.is-small > b {
   font-size: 7.5px;
   letter-spacing: -0.03em;
 }
 
-/* 핀을 세우지 않는 결과(행정구역 경계)는 동그라미로 둔다 — 없는 마커를 가리키게 된다. */
+/* Results without pins (district boundaries) get a circle: a pin points at a missing marker. */
 .result-index.is-plain {
   width: 18px;
   height: 18px;
@@ -589,13 +595,13 @@ body.list-collapsed #result-list {
 }
 
 .result-body {
-  /* 한글은 글자 단위로도 끊겨서 "분당내곡 / 로 121"처럼 갈라진다. `keep-all`이면 띄어쓰기
-     에서만 끊는다. 띄어쓰기 없이 긴 토막은 그때만 강제로 넘긴다. */
+  /* Hangul can break per character, splitting a street address mid-word. `keep-all` breaks only
+     at spaces. Long runs without spaces are forced to wrap only then. */
   word-break: keep-all;
   overflow-wrap: break-word;
   display: flex;
-  /* 남는 자리를 차지한다. .result-item이 space-between이라 이게 없으면 `대화로` 버튼이
-     없는 목록(진출입 지점·행정구역 경계·경유지 순서)에서 글이 오른쪽 끝에 붙는다. */
+  /* Takes the remaining space. .result-item is space-between, so without this, lists without the
+     "to conversation" button (entry points, boundaries, waypoint order) push text right. */
   flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
@@ -613,10 +619,10 @@ body.list-collapsed #result-list {
   font-size: 12px;
 }
 
-/* 주소는 제 줄을 쓴다. 거리·우편번호를 같은 줄에 붙이면 "…117 · 87m"처럼 꼬리가
-   어중간하게 끊긴다 (render/search.ts에서 줄을 갈라 둔다). */
+/* The address gets its own line. Putting distance/postal code on the same line, as in
+   "...117 · 87m", breaks the tail awkwardly (render/search.ts splits the lines). */
 .result-address {
-  /* 마지막 줄에 한 토막만 남지 않게 브라우저가 줄을 고르게 나눈다. */
+  /* Let the browser balance lines so a lone fragment does not end up on the last line. */
   text-wrap: pretty;
 }
 
@@ -625,14 +631,14 @@ body.list-collapsed #result-list {
   opacity: 0.85;
 }
 
-/* 접어 둔 값. 펴면 분류·전화·거리·좌표가 제자리에 나온다. */
+/* Collapsed values. Expanding shows category, phone, distance and coordinates in place. */
 .result-detail {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-/* 펴고 접는 손잡이. 줄 높이를 먹지 않도록 글자만 남긴다. */
+/* Expand/collapse handle. Text only, so it does not eat row height. */
 .result-more {
   align-self: flex-start;
   margin-top: 1px;
@@ -662,9 +668,10 @@ body.list-collapsed #result-list {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* 경로 요약은 목록이 아니라 지표 나열이라 좌우 배치로 바꾼다. */
-/* 꼬리표가 길다. 거리 행렬은 `판교역(신분당선) → 서현역(수인분당선)`처럼 장소 이름 둘이
-   한 줄에 들어가므로, 패널 기본 글자(14px)로는 두 줄로 접히고 수치까지 쪼개졌다. */
+/* A route summary is a run of metrics, not a list, so it switches to a side-by-side layout. */
+/* Tags are long. Distance matrix rows hold two place names, like "Pangyo Stn (Sinbundang Line)
+   -> Seohyeon Stn (Suin-Bundang Line)", so at the panel default (14px) they wrapped and split
+   the numbers. */
 .stat-list .stat-item {
   display: flex;
   align-items: baseline;
@@ -680,7 +687,7 @@ body.list-collapsed #result-list {
   min-width: 0;
 }
 
-/* `3.3km · 12분`이 `3.3km ·` / `12분`으로 쪼개지면 눈이 한 번 더 멈춘다. */
+/* Splitting `3.3km · 12 min` into `3.3km ·` / `12 min` makes the eye stop once more. */
 .stat-value {
   flex: 0 0 auto;
   margin-left: auto;
@@ -689,9 +696,9 @@ body.list-collapsed #result-list {
   font-variant-numeric: tabular-nums;
 }
 
-/* 줄 앞의 번호. **지도 핀과 같은 글자·같은 색**이라 목록과 지도가 이어진다.
-   색은 인라인으로 온다 (render/result.ts의 statList). */
-/* 행렬의 번호도 지도의 핀과 1:1이다. 줄이 촘촘해 한 단계 작게 두되 비율은 그대로다. */
+/* Number before the row. **Same text and color as the map pin**, linking list and map.
+   The color comes inline (statList in render/result.ts). */
+/* Matrix numbers also match map pins 1:1. Rows are dense, so one step smaller, same ratio. */
 .stat-badge {
   align-self: center;
   width: 21px;
@@ -707,7 +714,7 @@ body.list-collapsed #result-list {
   letter-spacing: -0.03em;
 }
 
-/* 같은 출발지를 칸마다 되풀이하지 않는다. 머리글로 한 번만 적고 아래에 도착지를 늘어놓는다. */
+/* Do not repeat the same origin per cell. Write it once as a heading, destinations below. */
 .stat-item.is-heading {
   padding-bottom: 3px;
   border-bottom: 0;
@@ -722,17 +729,17 @@ body.list-collapsed #result-list {
   padding-left: 28px;
 }
 
-/* ── 정보창 (InfoWindow) ───────────────────────────────────────
-   SDK가 삽입하는 마크업 **안에서** 그려진다. SDK 말풍선은 어느 테마에서나 흰색이므로
-   여기만은 테마 변수를 쓰지 않고 밝은 값으로 고정한다.
-   머리에 제목과 분류 칩, 몸에 `도로명`·`지번` 꼬리표를 단 주소 줄. */
+/* ── Info window (InfoWindow) ───────────────────────────────────
+   Drawn **inside** the markup the SDK inserts. The SDK bubble is white in every theme, so
+   only here theme variables are not used and light values are fixed.
+   Header with title and category chip; body with address rows tagged "road name"/"lot number". */
 /*
- * SDK 말풍선 자체를 손본다.
+ * Adjusts the SDK bubble itself.
  *
- * `.inavi-popup`에는 **인라인으로 `max-width`가 걸려** 폭이 240px 남짓으로 묶인다.
- * 문서에 없는 자리라 `!important`로 푼다(사내에서 쓰는 우회 방법). `.inavi-popup-content`는
- * 자체 여백(10/15px)과 3px 모서리, 그림자를 갖고 있어 **우리 카드 밑으로 모서리가 비친다** —
- * 여백을 0으로 만들고 모서리를 맞춰 한 장처럼 보이게 한다.
+ * `.inavi-popup` has an **inline `max-width`** that caps the width at about 240px.
+ * It is not a documented hook, so `!important` overrides it. `.inavi-popup-content` has its own
+ * padding (10/15px), 3px corners and shadow, so **its corners show under our card**; padding
+ * goes to 0 and corners are matched so it looks like one sheet.
  */
 .inavi-popup {
   max-width: none !important;
@@ -767,7 +774,7 @@ body.list-collapsed #result-list {
   word-break: keep-all;
 }
 
-/* 분류 칩. 흰 바탕에 얇은 테 — 머리 띠(연한 하늘색) 위에서 떠 보인다. */
+/* Category chip. White fill with a thin rim, so it floats above the header band (pale sky blue). */
 .iw-chip {
   display: inline-flex;
   align-items: center;
@@ -794,9 +801,9 @@ body.list-collapsed #result-list {
   margin-bottom: 5px;
 }
 
-/* 꼬리표 폭을 맞춰 두 줄의 값이 같은 자리에서 시작한다. `도로명`·`지번`은 34px로 충분하고,
-   경로 구간의 `교통 상황`처럼 긴 꼬리표가 오면 그만큼만 늘어난다 — 어떤 결과의 정보창이든
-   같은 카드를 쓰므로 폭을 못박지 않는다 (render/result.ts). */
+/* Tag widths are aligned so values on two rows start at the same spot. 34px suffices for
+   "road name"/"lot number", and a longer tag such as a route section's "traffic" widens it only as
+   needed: every info window uses the same card, so width is not fixed (render/result.ts). */
 .iw-label {
   display: inline-flex;
   flex-shrink: 0;
@@ -835,15 +842,15 @@ body.list-collapsed #result-list {
   font-variant-numeric: tabular-nums;
 }
 
-/* 지도 마커. **모양은 하나, 색만 다르다** (render/pin.ts).
-   글자는 물방울 위쪽 흰 원 안에 앉으므로 색을 핀과 맞춘다(인라인). */
-/* 크기는 `render/pin.ts`의 `PIN_WIDTH`·`PIN_HEIGHT`와 같아야 한다 — 그림이 사는 칸
-   (`viewBox` 32×44)과는 다른 값이다. */
+/* Map markers. **One shape, only colors differ** (render/pin.ts).
+   Text sits in the white circle at the top of the drop, so its color matches the pin (inline). */
+/* Size must equal `PIN_WIDTH`/`PIN_HEIGHT` in `render/pin.ts`, which differs from the box the art
+   lives in (`viewBox` 32x44). */
 .map-pin {
   position: relative;
   width: 26px;
   height: 36px;
-  /* 흰 테두리만으로 모자란 야간 지도에서 바닥 그림자가 윤곽을 한 번 더 잡아 준다. */
+  /* On the night map, where the white rim is not enough, a drop shadow firms up the outline. */
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 35%));
 }
 
@@ -864,14 +871,14 @@ body.list-collapsed #result-list {
   white-space: nowrap;
 }
 
-/* 두 글자(`출발`·`도착`)는 흰 원 안에 들어가도록 줄인다. */
+/* Two Hangul characters ("start"/"end") are shrunk to fit inside the white circle. */
 .map-pin span.small-text {
   font-size: 8.5px;
   letter-spacing: -0.03em;
 }
 
-/* 장소 ↔ 주소 전환 (controls.ts). 둘 다 왔을 때만 만들어진다.
-   건수를 아래 줄에 적어 누르기 전에 저쪽에 얼마나 있는지 보이게 한다. */
+/* Place <-> address switch (controls.ts). Built only when both arrived.
+   Counts are on the line below, showing how many are on the other side before pressing. */
 .view-switch {
   display: flex;
   overflow: hidden;
@@ -902,16 +909,17 @@ body.list-collapsed #result-list {
 }
 
 
-/* 진출입 지점. 번호 핀 대신 **진입 방향 화살표 하나**를 세운다 (render/entry-points.ts).
-   그림은 핀과 같은 문법이다 — 색을 채우고 흰 테를 두른다 (render/pin.ts). */
+/* Entry/exit points. Instead of a numbered pin, **one entry direction arrow**
+   (render/entry-points.ts).
+   The art uses the pin's grammar: filled color with a white rim (render/pin.ts). */
 .map-pin.entry-marker {
   width: 34px;
   height: 34px;
 }
 
-/* ── ② 결과 좁히기 (controls.ts) ──────────────────────────────
-   사이드바 요약 줄 아래 칸. 고를 것이 있을 때만 생기고, 깔때기 손잡이로 여닫는다.
-   첫 화면은 접힌 채로 시작한다. */
+/* ── (2) Narrow results (controls.ts) ───────────────────────────
+   A cell below the sidebar summary line. Appears only when there is something to pick, toggled
+   by the funnel handle. Starts collapsed on the first view. */
 .filter-host {
   display: flex;
   flex-wrap: wrap;
@@ -929,7 +937,7 @@ body.filters-collapsed .filter-host,
 
 .map-control {
   display: flex;
-  /* 내용만큼만 차지한다. 늘리면 셀렉트 하나가 한 줄을 통째로 먹는다. */
+  /* Takes only as much as its content. Stretched, a single select eats a whole row. */
   flex: 0 1 auto;
   gap: 4px;
   align-items: center;
@@ -954,16 +962,16 @@ body.filters-collapsed .filter-host,
   cursor: pointer;
 }
 
-/* ── ①③ 지도 조작 레일 (map-rail.ts) ─────────────────────────
-   SDK 컨트롤 컨테이너(.inavi-ctrl-top-right)에 끼워 넣어 줌·콤파스 아래에 이어 붙인다.
-   자리·여백·pointer-events는 SDK CSS가 잡는다:
+/* ── (1)(3) Map control rail (map-rail.ts) ──────────────────────
+   Inserted into the SDK control container (.inavi-ctrl-top-right), stacked below zoom and compass.
+   Position, spacing and pointer-events come from the SDK CSS:
      .inavi-ctrl-top-right            → pointer-events: none
      .inavi-ctrl                      → float: right; clear: both; margin: 10px 10px 0 0;
                                         pointer-events: auto
-     .inavi-ctrl-group                → 흰 배경 · 모서리 4px · 그림자
-     .inavi-ctrl-group button         → 29 × 29, 버튼 사이 1px 구분선
-   그래서 여기서는 **아이콘 모양과 상태 표시만** 더한다. 치수를 다시 적으면 줌 버튼과
-   어긋난다. 컨테이너를 못 찾았을 때(--floating)만 상자를 직접 그린다. */
+     .inavi-ctrl-group                → white background · 4px corners · shadow
+     .inavi-ctrl-group button         → 29 × 29, 1px divider between buttons
+   So only **icon shapes and state indicators** are added here. Restating sizes would misalign
+   with the zoom buttons. Only without the container (--floating) is the box drawn here. */
 .map-rail {
   display: flex;
   flex-direction: column;
@@ -974,8 +982,8 @@ body.filters-collapsed .filter-host,
   position: relative;
 }
 
-/* 선택자를 한 칸 올려 둔 것은 멋이 아니다. SDK의 `.inavi-ctrl-group button`이
-   `display: block`을 걸어 두어, 한 칸짜리 선택자로는 아이콘이 가운데로 오지 않는다. */
+/* The extra selector level is not for style. The SDK's `.inavi-ctrl-group button` sets
+   `display: block`, so a single-level selector does not center the icon. */
 .map-rail-group .map-rail-button {
   display: flex;
   align-items: center;
@@ -994,8 +1002,8 @@ body.filters-collapsed .filter-host,
   height: 16px;
 }
 
-/* 레일 버튼은 **테마 토큰을 쓰지 않는다.** 상자가 SDK 컨트롤이라 어느 테마에서나 흰색이다.
-   `--accent`를 쓰면 어두운 테마에서 흰 면에 흰 글자가 된다. */
+/* Rail buttons **do not use theme tokens.** The box is an SDK control, white in every theme.
+   Using `--accent` would put white text on a white surface in the dark theme. */
 .map-rail-button:hover {
   background: rgb(63 98 224 / 10%);
   color: #3f62e0;
@@ -1023,13 +1031,13 @@ body.filters-collapsed .filter-host,
   border-top: 1px solid #ddd;
 }
 
-/* SDK 컨트롤 컨테이너를 찾지 못했을 때의 자리. 상자도 직접 그린다. */
+/* Placement when the SDK control container is not found. The box is drawn here too. */
 .map-rail--floating {
   position: absolute;
   top: 8px;
   right: 8px;
   z-index: 6;
-  /* 이게 없으면 레일이 차지한 세로 띠가 지도 클릭을 통째로 먹는다. */
+  /* Without this, the vertical strip the rail occupies swallows all map clicks. */
   pointer-events: none;
 }
 
@@ -1040,9 +1048,9 @@ body.filters-collapsed .filter-host,
   pointer-events: auto;
 }
 
-/* 레일에서 왼쪽으로 펼치는 목록 (지도 유형 · 지도에서 하기).
-   오른쪽은 화면 밖이라 반드시 왼쪽으로 연다. 테마 변수를 쓰므로 어두운 지도 위에서도
-   글자가 읽힌다. */
+/* List that expands leftward from the rail (map type, map actions).
+   The right side is off screen, so it always opens left. Theme variables keep the text readable
+   even over a dark map. */
 .rail-popover {
   position: absolute;
   top: 0;
@@ -1059,8 +1067,8 @@ body.filters-collapsed .filter-host,
   box-shadow: 0 2px 6px rgb(0 0 0 / 28%);
 }
 
-/* 목록 항목도 `.inavi-ctrl-group` 안의 button이라 SDK의 29×29·block을 그대로 맞는다.
-   글자가 들어가는 자리이므로 여기서도 선택자를 한 칸 올려 되돌린다. */
+/* List items are also buttons inside `.inavi-ctrl-group`, so they get the SDK's 29x29 and block.
+   They hold text, so the selector is raised one level here too to undo that. */
 .rail-popover .rail-item {
   display: flex;
   gap: 8px;
@@ -1095,8 +1103,8 @@ body.filters-collapsed .filter-host,
 }
 
 .option-label {
-  /* 칸이 창 왼쪽 끝부터 칸 앞까지를 다 차지하고 꼬리표를 그 가운데에 둔다.
-     왼쪽에 붙였더니 칸과 사이가 벌어져 꼬리표가 동떨어져 보였다 (실기 피드백). */
+  /* The field spans from the window's left edge up to the field, with the tag centered in it.
+     Left-aligned, a gap opened to the field and the tag looked detached. */
   flex: 0 0 36px;
   margin-right: -4px;
   color: var(--muted);
@@ -1105,7 +1113,7 @@ body.filters-collapsed .filter-host,
   text-align: center;
 }
 
-/* `.inavi-ctrl-group` 안이라 SDK가 건 29×29·block을 한 칸 올려 되돌린다. */
+/* In `.inavi-ctrl-group`, so the SDK's 29x29 and block are undone by one more selector level. */
 .rail-popover .option-select {
   flex: 1 1 auto;
   width: auto;
@@ -1121,7 +1129,7 @@ body.filters-collapsed .filter-host,
   cursor: pointer;
 }
 
-/* 쪽 넘기기 — 목록 **아래**에 붙는다. 목록이 길어도 자리가 고정이라 찾기 쉽다. */
+/* Paging: attached **below** the list. Its spot is fixed even for long lists, so easy to find. */
 .pager {
   display: flex;
   gap: 8px;
@@ -1162,30 +1170,32 @@ body.filters-collapsed .filter-host,
   background: var(--overlay);
 }
 
-/* 끝 쪽에서는 눌리지 않는다. 자리는 지켜 줄이 흔들리지 않게 한다. */
+/* Not clickable on the end pages. Space is kept so the row does not shift. */
 .pager-button:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
-/* 목록을 접으면 쪽 넘김도 함께 접힌다 — 넘길 목록이 보이지 않는다. */
+/* Collapsing the list collapses the pager too: there is no visible list to page. */
 body.list-collapsed .pager {
   display: none;
 }
 
 /*
- * 겹쳐 칠하는 막은 **언제나 `--overlay`만 쓴다.**
+ * Overlay layers **always use only `--overlay`.**
  *
- * 토큰은 이미 테마별로 갈려 있다(:root / body.theme-dark의 `--overlay`). `body.theme-dark …`
- * 규칙을 따로 걸면 선택자가 한 칸 길어 **밝은 테마에서만 통하던 예외가 어두운 테마에서
- * 뒤집힌다**(실기 피드백). **덧칠용 색을 여기서 리터럴로 적지 말 것.**
+ * The token is already split per theme (`--overlay` in :root / body.theme-dark). A separate
+ * `body.theme-dark …` rule has a longer selector, so **an exception that worked only in the light
+ * theme flips in the dark theme**. **Do not write literal overlay colors here.**
  *
- * 이미 고른 항목은 손대지 않는다 — 겹쳐 걸면 흰 글자가 어두운 면에 얹혀 글자가 사라진다.
+ * Already picked items are left alone: layering on them puts white text on a dark surface and it
+ * vanishes.
  *
- * **팝오버 안에서는 짙은 쪽(`--overlay-strong`)을 쓴다.** 옅은 쪽(13%)은 팝오버 바탕과
- * 거의 구분이 안 돼 파란 막대만 보이고 덮은 면이 사라진 것처럼 읽혔다(실기 피드백).
- * 지도 위가 아니라 **이미 어두운 면 위에 겹치는** 자리라 한 단계 더 필요하다.
- * 선택자도 팝오버까지 적어 둔다 — 같은 요소를 겨누는 다른 규칙에 밀리지 않는다.
+ * **Inside popovers use the stronger one (`--overlay-strong`).** The lighter one (13%) is barely
+ * distinguishable from the popover background, so only the blue bar showed and the fill seemed
+ * gone. It layers **over an already dark surface**, not the map, so one more step
+ * is needed. The selector names the popover too, so other rules targeting the same element do not
+ * override it.
  */
 .rail-popover .rail-item:not(.is-active):hover {
   background: var(--overlay-strong);
@@ -1201,7 +1211,7 @@ body.list-collapsed .pager {
   color: var(--accent-fg);
 }
 
-/* ── 결과를 대화로 보내기 ───────────────────────────────────── */
+/* ── Send results to the conversation ────────────────────────── */
 .result-item {
   align-items: flex-start;
   justify-content: space-between;
@@ -1230,8 +1240,8 @@ body.list-collapsed .pager {
 }
 
 /*
- * 표시가 꺼진 결과(showMap=false)는 지도를 그리지 않고 한 줄만 남긴다.
- * .layout의 100vh를 함께 풀어야 호스트의 자동 크기 조정이 실제로 줄어든다.
+ * Results with display off (showMap=false) leave a single line without drawing a map.
+ * The 100vh of .layout must be released too, so the host's auto-resize actually shrinks.
  */
 html.collapsed,
 body.collapsed {

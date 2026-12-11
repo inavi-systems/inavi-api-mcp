@@ -12,7 +12,7 @@ const searchPayload = enveloped(searchFixture, 'rename');
 const geocodePayload = enveloped(geocodeFixture, 'rename');
 
 describe('detectKind', () => {
-  it('원본 응답의 최상위 키만으로 도구를 판별한다', () => {
+  it('identifies the tool only by the top-level keys of the raw response', () => {
     expect(detectKind(meta('search'))).toBe('search');
     expect(detectKind(meta('geocode'))).toBe('geocode');
     expect(detectKind(meta('walking-route'))).toBe('route');
@@ -23,8 +23,8 @@ describe('detectKind', () => {
   });
 });
 
-describe('renderSearch (실제 통합검색 응답 기준)', () => {
-  it('POI의 dpx/dpy 문자열 좌표를 숫자로 바꿔 마커를 만든다', () => {
+describe('renderSearch (based on a real integrated search response)', () => {
+  it('converts POI dpx/dpy string coordinates to numbers to build markers', () => {
     const { inavi, map, markers } = createFakeInavi();
     const pois = searchPayload.data?.poi ?? [];
 
@@ -38,7 +38,7 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
     ).toBe(true);
   });
 
-  it('클러스터 마커는 지도에 직접 붙이지 않고 클러스터러에 넘긴다', () => {
+  it('passes cluster markers to the clusterer instead of attaching them to the map', () => {
     const { inavi, map, markers, clusterHandlers } = createFakeInavi();
 
     renderSearch(inavi, map, searchPayload);
@@ -47,11 +47,11 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
     expect([...clusterHandlers.keys()].sort()).toEqual(['click', 'mouseenter', 'mouseleave']);
   });
 
-  it('개별 마커 hover 시 해당 POI 정보로 InfoWindow를 채운다', () => {
+  it('fills the InfoWindow with that POI info on individual marker hover', () => {
     const { inavi, map, clusterHandlers, infoWindowContents } = createFakeInavi();
     renderSearch(inavi, map, searchPayload);
 
-    // 클러스터러는 개별 마커에 `cluster_<n>_<index>s` 형태의 id를 준다.
+    // The clusterer gives each marker an id of the form `cluster_<n>_<index>s`.
     clusterHandlers.get('mouseenter')?.({
       target: { id: 'cluster_12_1s' },
       lngLat: { lng: 0, lat: 0 },
@@ -61,7 +61,7 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
     expect(infoWindowContents[0]).toContain(name);
   });
 
-  it('클러스터 클릭은 한 단계 확대한다', () => {
+  it('clicking a cluster zooms in one level', () => {
     const { inavi, map, clusterHandlers } = createFakeInavi();
     renderSearch(inavi, map, searchPayload);
 
@@ -70,7 +70,7 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
     expect(map.flyTo).toHaveBeenCalledWith({ lng: 127, lat: 37 }, { zoom: 14, duration: 600 });
   });
 
-  it('목록 HTML에 POI 이름을 이스케이프해 넣는다', () => {
+  it('escapes POI names in the list HTML', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderSearch(inavi, map, {
@@ -81,7 +81,7 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
     expect(result.listHtml).toContain('&lt;script&gt;');
   });
 
-  it('좌표가 없는 항목은 건너뛴다', () => {
+  it('skips items without coordinates', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const result = renderSearch(inavi, map, {
@@ -92,7 +92,7 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
     expect(result.coordinates).toEqual([[127.1, 37.4]]);
   });
 
-  it('장소와 주소가 함께 오면 장소만 지도에 올린다', () => {
+  it('puts only places on the map when places and addresses arrive together', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const result = renderSearch(inavi, map, {
@@ -104,13 +104,13 @@ describe('renderSearch (실제 통합검색 응답 기준)', () => {
 
     expect(markers).toHaveLength(1);
     expect(result.coordinates).toEqual([[127.1, 37.4]]);
-    // 숨긴 쪽도 건수로는 알린다.
+    // The hidden side is still reported by count.
     expect(result.summary).toBe('장소 1건');
   });
 });
 
-describe('renderGeocode (실제 지오코딩 응답 기준)', () => {
-  it('후보마다 지도에 붙은 마커를 만든다', () => {
+describe('renderGeocode (based on a real geocoding response)', () => {
+  it('creates a map-attached marker for each candidate', () => {
     const { inavi, map, markers } = createFakeInavi();
     const candidates = readAdmList(geocodePayload.data);
 
@@ -124,7 +124,7 @@ describe('renderGeocode (실제 지오코딩 응답 기준)', () => {
     ]);
   });
 
-  it('목록에 도로명 주소와 좌표를 함께 보여 준다', () => {
+  it('shows the road-name address and coordinates together in the list', () => {
     const { inavi, map } = createFakeInavi();
     const first = readAdmList(geocodePayload.data)[0];
 
@@ -135,7 +135,7 @@ describe('renderGeocode (실제 지오코딩 응답 기준)', () => {
     expect(result.summary).toContain('좌표 후보');
   });
 
-  it('결과가 없으면 안내 문구를 돌려준다', () => {
+  it('returns a notice message when there are no results', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderGeocode(inavi, map, { data: { adm: [] } });

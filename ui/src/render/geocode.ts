@@ -6,10 +6,10 @@ import { drawFeatures, featureList, featurePositions, type MapFeature } from './
 import type { RenderResult } from './result';
 
 /**
- * 지오코딩 결과 렌더링. (기반 예제: marker-basic)
+ * Geocoding result rendering. (Based on example: marker-basic)
  *
- * 후보가 여러 개일 수 있으므로 각 후보에 마커를 찍는다. 검색의 `주소` 보기와 **같은 모양**이
- * 되도록 같은 자리를 채운다 — 둘 다 주소 한 건을 가리키는 결과다 (render/result.ts).
+ * There may be several candidates, so each gets a marker. The same slots are filled so it **looks
+ * the same** as search's address view: both point to one address (render/result.ts).
  */
 export function renderGeocode(
   inavi: InaviNamespace,
@@ -54,7 +54,7 @@ function toFeature(adm: AddressAdm): MapFeature | undefined {
       adm.postcode && `우 ${adm.postcode}`,
       adm.distance !== undefined && adm.distance > 0 ? formatDistance(adm.distance) : undefined,
     ],
-    // 좌표로 바꾸는 것이 이 도구의 답이다. 목록에서 바로 보이게 둔다.
+    // Converting to coordinates is this tool's answer. Keep it visible in the list.
     showCoordinate: true,
   };
 }

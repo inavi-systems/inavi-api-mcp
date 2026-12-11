@@ -8,7 +8,10 @@ import { enveloped } from './envelope';
 import { createFakeInavi } from './fake-inavi';
 import type { ToolPayload } from '../../ui/src/shared/payload';
 
-/** 서버의 `mergeRouteTimes`가 하는 일. 픽스처는 원본이라 아직 다섯 숫자로 나뉘어 있다. */
+/**
+ * What the server's `mergeRouteTimes` does. Fixtures are raw, so times are still split into
+ * five numbers.
+ */
 function mergedTimes(payload: ToolPayload): ToolPayload {
   const slots = (payload.data as { times?: Record<string, unknown>[] } | undefined)?.times ?? [];
   for (const slot of slots) {
@@ -30,14 +33,14 @@ const predictedPayload = mergedTimes(enveloped(routeTimeFixture, 'unwrap'));
 const livePayload = enveloped(routeFixture, 'unwrap');
 
 describe('predictedTimeRows', () => {
-  it('실시간 탐색에는 times가 없어 줄을 만들지 않는다', () => {
+  it('real-time search has no times, so no row is created', () => {
     expect(livePayload.data?.times).toBeUndefined();
     expect(predictedTimeRows(livePayload.data)).toEqual([]);
     expect(predictedTimeRows(undefined)).toEqual([]);
     expect(predictedTimeRows({ times: [] })).toEqual([]);
   });
 
-  it('칸이 하나면 출발·도착을 날짜까지 붙여 한 줄씩 적는다', () => {
+  it('with one slot, writes departure and arrival with the date, one row each', () => {
     const rows = predictedTimeRows({
       times: [
         {
@@ -55,7 +58,7 @@ describe('predictedTimeRows', () => {
     ]);
   });
 
-  it('compareNearby는 칸마다 한 줄이고 기준 칸만 (요청)으로 표시한다', () => {
+  it('compareNearby has one row per slot and marks only the base slot with (요청)', () => {
     const rows = predictedTimeRows(predictedPayload.data);
 
     expect(rows).toEqual([
@@ -65,11 +68,11 @@ describe('predictedTimeRows', () => {
     ]);
   });
 
-  it('시각이 없는 칸은 세지 않는다', () => {
+  it('does not count slots without times', () => {
     expect(predictedTimeRows({ times: [{ index: 0, spend_time: 100 }] })).toEqual([]);
   });
 
-  it('도착 시각만 와도 적는다 (arriveAt으로 물은 경우)', () => {
+  it('writes the row even when only the arrival time is given (asked with arriveAt)', () => {
     const rows = predictedTimeRows({
       times: [{ index: 0, spend_time: 1800, arriveAt: '2026-09-30T09:00:00+09:00' }],
     });
@@ -77,7 +80,7 @@ describe('predictedTimeRows', () => {
     expect(rows).toEqual([['도착 예정', '9월 30일 09:00']]);
   });
 
-  it('호스트 시간대가 달라도 한국 시각 그대로 보인다', () => {
+  it('shows Korean time as-is even when the host time zone differs', () => {
     const slot = {
       index: 0,
       spend_time: 2940,
@@ -85,14 +88,14 @@ describe('predictedTimeRows', () => {
       arriveAt: '2026-09-30T08:49:00+09:00',
     };
 
-    // Date를 거쳤다면 UTC 호스트에서 전날 23시가 됐을 값이다.
+    // Had it gone through Date, a UTC host would have shown 23:00 the previous day.
     expect(new Date(slot.departAt).getUTCHours()).toBe(23);
     expect(predictedTimeRows({ times: [slot] })[0]).toEqual(['출발 시각', '9월 30일 08:00']);
   });
 });
 
-describe('renderRoute의 예측 시각 줄', () => {
-  it('예측 탐색이면 사이드바에 후보 시각이 함께 나온다', () => {
+describe('predicted time rows of renderRoute', () => {
+  it('predictive search shows candidate times in the sidebar', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderRoute(inavi, map, predictedPayload);
@@ -101,14 +104,14 @@ describe('renderRoute의 예측 시각 줄', () => {
     expect(result.listHtml).toContain('49분 · 08:49 도착');
   });
 
-  it('실시간 탐색이면 시각 줄이 아예 없다', () => {
+  it('real-time search has no time row at all', () => {
     const { inavi, map } = createFakeInavi();
 
     const result = renderRoute(inavi, map, livePayload);
 
     expect(result.listHtml).not.toContain('출발');
     expect(result.listHtml).not.toContain('도착 예정');
-    // 기본 줄은 그대로다.
+    // The default rows stay as they are.
     expect(result.listHtml).toContain('총 거리');
     expect(result.listHtml).toContain('탐색 옵션');
   });

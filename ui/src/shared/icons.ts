@@ -1,11 +1,11 @@
 /**
- * 지도 위에 쓰는 아이콘.
+ * Icons used on the map.
  *
- * **이모지를 쓰지 않는다.** OS마다 모양·크기·색이 제각각이라(Windows에서 특히 튄다)
- * SDK 컨트롤 옆에 세워 두면 식구로 보이지 않는다. 선 굵기까지 맞춘 인라인 SVG로 고정하고
- * 색은 `currentColor`로 받아 CSS가 정한다.
+ * **No emoji.** Their shape, size and color vary per OS (especially jarring on Windows), so next
+ * to SDK controls they do not look like family. They are fixed as inline SVG with matched stroke
+ * width, taking color via `currentColor` so CSS decides.
  *
- * 경로만 상수로 들고 있으므로 값을 끼워 넣는 자리가 없다 — `innerHTML`에 그대로 써도 된다.
+ * Only paths are held as constants, so nothing is interpolated: safe to use in `innerHTML` as-is.
  */
 
 export type IconName =
@@ -28,30 +28,30 @@ export type IconName =
 
 const PATHS: Record<IconName, string> = {
   /*
-   * 지도 유형 넷.
+   * The four map types.
    *
-   * **유형마다 그 유형다운 그림을 그린다.** 쌓인 마름모(레이어)도, 2×2 칸을 골라 칠하는
-   * 방식도 칠한 칸의 조합을 외우지 않으면 읽히지 않았다.
+   * **Each type gets a drawing that fits it.** Stacked diamonds (layers) and filling chosen cells
+   * of a 2x2 grid were both unreadable without memorizing the cell combinations.
    *
-   * 레일 버튼은 **지금 고른 유형의 아이콘**을 쓰므로 목록을 열지 않아도 무엇으로 보고
-   * 있는지 알 수 있다. 16px로 그려지니 획을 서넛 안쪽으로 둔다.
+   * The rail button uses **the icon of the currently picked type**, so what is shown is clear
+   * without opening the list. Drawn at 16px, so keep strokes to three or four.
    */
-  // 일반 — 접힌 종이 지도. 세 면이 번갈아 접힌 모양이 곧 "지도"다.
+  // Normal: a folded paper map. Three alternately folded panels read as "map".
   'map-normal':
     '<path d="M3 6.6 9 4.1l6 2.5 6-2.5v13L15 19.6l-6-2.5-6 2.5Z"/>' +
     '<path d="M9 4.1v13M15 6.6v13"/>',
-  // 항공 — 지구본. 위에서 내려다본 사진이라는 뜻을 경선·위선으로 말한다.
+  // Aerial: a globe. Meridians and parallels say "photo seen from above".
   'map-satellite':
     '<circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8"/>' +
     '<ellipse cx="12" cy="12" rx="4.1" ry="8.4"/>',
-  // 하이브리드 — 지구본 위에 길을 얹는다. 그게 이 유형이 하는 일이다(사진 + 도로·지명).
+  // Hybrid: roads over a globe. That is what this type does (photo + roads and place names).
   'map-hybrid':
     '<circle cx="12" cy="12" r="8.4"/>' +
     '<path d="M4.6 8.4c3 0 3 3.6 6 3.6s4-3.6 7-3.6"/>' +
     '<path d="M6.2 17.2c2.4 0 2.4-2.4 5-2.4s2.6 2.4 5 2.4"/>',
-  // 지형 — 산줄기. 높낮이를 보여주는 지도라는 뜻이다.
+  // Terrain: a mountain ridge. A map that shows elevation.
   'map-terrain': '<path d="M2.4 18.6 8 9.2l3.3 5.3 2.9-3.9 7.4 8Z"/>' + '<path d="M6.4 12.9h3.2"/>',
-  // 지도에서 하기 — 커서 화살표는 "위치 표시"로 읽혔다. 메뉴라는 것만 분명히 한다.
+  // Map actions: a cursor arrow read as "show location". Just make clear it is a menu.
   more:
     '<circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/>' +
     '<circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>' +
@@ -72,7 +72,7 @@ const PATHS: Record<IconName, string> = {
   filter: '<path d="M3.5 5h17l-6.5 7.5V20l-4 1.5v-9Z"/>',
   'chevron-left': '<path d="m14.5 5-7 7 7 7"/>',
   'chevron-right': '<path d="m9.5 5 7 7-7 7"/>',
-  // 목록 손잡이. 펼침=위로 접기, 접힘=아래로 펼치기.
+  // List handle. Expanded = up to collapse, collapsed = down to expand.
   'chevron-up': '<path d="m5 14.5 7-7 7 7"/>',
   'chevron-down': '<path d="m5 9.5 7 7 7-7"/>',
 };

@@ -1,47 +1,73 @@
 import type { DataEnvelope, PayloadKind } from '@/tools/common/envelope';
+import { encodePolygons, encodeRouteSegments } from '@/tools/common/polyline';
 import type { Coord } from '@/tools/common/split-coords';
 import type { WaypointPlaces } from '@/tools/common/schema/waypoint-place.input.schema';
 
 /**
- * 도구 응답을 조립한다.
+ * Assembles a tool response.
  *
- * `content`(문자열)와 `structuredContent`(객체)에 **같은 것**을 담는다. SDK v1은 `outputSchema`가
- * 있으면 `structuredContent`를 요구하고, 검증은 통과 여부만 보므로 원본이 그대로 나간다.
+ * `content` (string) holds the body as compact JSON. `structuredContent` (object) holds the same
+ * body plus map data. When `outputSchema` is present, SDK v1 requires `structuredContent`;
+ * validation only checks pass/fail, so the original goes out unchanged.
  *
- * `_meta`는 **템플릿까지만 가고 모델 컨텍스트에는 오지 않는다** (Claude Desktop 실측, 좌표
- * 7,357개까지 확인). 그래서 지도 품질은 그대로 두고 대화 부담만 줄일 수 있다.
+ * `_meta` reaches the template but not the model context, so the map keeps full detail without
+ * weighing on the conversation. Some hosts drop `_meta` from the result they hand to the view,
+ * so everything the view reads from `_meta` is also put in `structuredContent` (declared in
+ * `dataEnvelopeOutputSchema`): `kind`, `showMap`, `places`, `toolInput`, and the split
+ * coordinates as encoded polylines (`polyline.ts`). `_meta` keeps the raw arrays as before.
+ * `content` stays the plain body: the model does not need any of this.
  */
 export interface ToolResultOptions {
-  /** 템플릿이 무엇을 그릴지 고르는 값. 봉투 통일로 최상위 키가 전부 `data`가 되어 대신 쓴다. */
+  /** What the template should draw. Needed since normalization makes every top-level key `data`. */
   kind: PayloadKind;
-  /** 지도를 그릴지 접을지. 기본이 꺼짐이라 중간 단계 조회로 지도가 쌓이지 않는다. */
+  /** Whether to draw or collapse the map. Off by default so interim lookups do not stack maps. */
   showMap: boolean;
-  /** 응답에서 뺀 경로 좌표. 템플릿이 되꽂아 그린다. */
+  /** Route coordinates removed from the response. The template reinserts and draws them. */
   routeCoords?: Coord[][];
-  /** 응답에서 뺀 폴리곤 좌표. 폴리곤 목록을 평탄하게 펼친 순서다. */
+  /** Polygon coordinates removed from the response, in the flattened order of the polygon list. */
   polygonCoords?: Coord[][];
   /**
-   * 좌표로 받은 각 자리(출발·경유·도착, 행렬·최적 순서의 지점)가 **어떤 장소인지**.
-   * 응답이 아니라 **입력**에서 온다.
+   * **Which place** each coordinate slot is (origin, via, destination, or a matrix / optimized
+   * order point). Comes from the **input**, not the response.
    *
-   * API는 좌표만 돌려주므로, 모델이 적어 보낸 것을 그대로 템플릿에 넘긴다
-   * (`waypoint-place.input.schema.ts`). 본문은 손대지 않는다.
+   * The API returns only coordinates, so what the model wrote is passed to the template as is
+   * (`waypoint-place.input.schema.ts`). The body is not touched.
    */
   places?: WaypointPlaces;
+  /**
+   * The validated arguments of this call (schema defaults applied). Sent as `toolInput` in both
+   * `structuredContent` and `_meta`.
+   *
+   * The template re-calls tools with these (area re-search, language, paging, route options) and
+   * draws the search radius or box from them. The tool-input notification is not delivered the
+   * same way by every host, so the result carries them too. Never put the API key here.
+   */
+  input?: Record<string, unknown>;
 }
 
 export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
-  const { kind, showMap, routeCoords, polygonCoords, places } = options;
+  const { kind, showMap, routeCoords, polygonCoords, places, input } = options;
 
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(body, null, 2) }],
-    structuredContent: body,
+    // Compact JSON: indentation roughly triples the text the model has to read.
+    content: [{ type: 'text' as const, text: JSON.stringify(body) }],
+    structuredContent: {
+      ...body,
+      kind,
+      showMap,
+      // The same map data as _meta, compressed, for hosts that drop _meta. Never in `content`.
+      ...(routeCoords ? { encodedRoute: encodeRouteSegments(routeCoords) } : {}),
+      ...(polygonCoords ? { encodedPolygons: encodePolygons(polygonCoords) } : {}),
+      ...(places ? { places } : {}),
+      ...(input ? { toolInput: input } : {}),
+    },
     _meta: {
       kind,
       showMap,
       ...(routeCoords ? { routeCoords } : {}),
       ...(polygonCoords ? { polygonCoords } : {}),
       ...(places ? { places } : {}),
+      ...(input ? { toolInput: input } : {}),
     },
   };
 }

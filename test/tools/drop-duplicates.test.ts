@@ -4,9 +4,10 @@ import { dropMatrixText } from '@/tools/common/drop-duplicates';
 import matrixFixture from '../fixtures/route-distance-matrix.response.json';
 
 /**
- * 중복 필드 생략 (설계 1.3).
+ * Omitting duplicate fields.
  *
- * 좌표 배열과 달리 `_meta`로 보내지 않는다. 되살리는 데 서버가 보관한 값이 필요 없기 때문이다.
+ * Unlike coordinate arrays, these are not sent via `_meta`: restoring them needs no value kept
+ * by the server.
  */
 interface Measure {
   value?: number;
@@ -23,28 +24,28 @@ function cells(body: DataEnvelope): Cell[] {
   return rows.flatMap((row) => row.elements);
 }
 
-describe('RDM — 거리·시간의 text를 떼어 낸다', () => {
+describe('RDM — strips text from distance and duration', () => {
   const envelope = toDataEnvelope(matrixFixture, 'wrap');
   const dropped = dropMatrixText(envelope);
 
-  it('모든 칸에서 text가 사라진다', () => {
+  it('removes text from every cell', () => {
     const leftovers = cells(dropped).filter(
       (cell) => 'text' in cell.distance || 'text' in cell.duration,
     );
     expect(leftovers).toEqual([]);
   });
 
-  it('value는 그대로 남는다', () => {
+  it('keeps value unchanged', () => {
     expect(cells(dropped).map((c) => [c.distance.value, c.duration.value])).toEqual(
       cells(envelope).map((c) => [c.distance.value, c.duration.value]),
     );
   });
 
-  it('원본 봉투는 건드리지 않는다', () => {
+  it('does not mutate the original envelope', () => {
     expect(cells(envelope).every((c) => typeof c.distance.text === 'string')).toBe(true);
   });
 
-  it('떼어 낸 text는 value에서 그대로 되살아난다', () => {
+  it('stripped text can be restored from value', () => {
     for (const cell of cells(envelope)) {
       const metres = cell.distance.value ?? 0;
       const seconds = cell.duration.value ?? 0;
@@ -53,11 +54,11 @@ describe('RDM — 거리·시간의 text를 떼어 낸다', () => {
     }
   });
 
-  it('text가 없는 응답은 원본을 그대로 돌려준다', () => {
+  it('returns the original when the response has no text', () => {
     expect(dropMatrixText(dropped)).toBe(dropped);
   });
 
-  it('모르는 모양이면 아무것도 하지 않는다', () => {
+  it('does nothing for an unknown shape', () => {
     const odd = { header: envelope.header, data: { rows: 'not an array' } } as DataEnvelope;
     expect(dropMatrixText(odd)).toBe(odd);
   });

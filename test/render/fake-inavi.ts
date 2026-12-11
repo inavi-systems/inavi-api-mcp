@@ -27,11 +27,11 @@ export interface RecordedMarker {
 export interface RecordedShape {
   kind: 'circle' | 'polygon';
   style: InaviShapeStyle;
-  /** circle일 때만 */
+  /** circle only */
   position?: PositionLike;
-  /** circle일 때만. 단위는 km. */
+  /** circle only. In km. */
   radius?: number;
-  /** polygon일 때만 */
+  /** polygon only */
   path?: LngLatLike[];
 }
 
@@ -43,8 +43,8 @@ export const FAKE_BOUNDS: InaviBounds = {
 };
 
 /**
- * iNavi Web SDK를 흉내 내는 테스트 대역.
- * 렌더러가 "무엇을 그렸는지"를 기록해 검증할 수 있게 한다.
+ * Test double that mimics the iNavi Web SDK.
+ * Records "what the renderer drew" so it can be verified.
  */
 export function createFakeInavi() {
   const polylines: RecordedPolyline[] = [];
@@ -52,15 +52,17 @@ export function createFakeInavi() {
   const shapes: RecordedShape[] = [];
   const clusterHandlers = new Map<string, (e: InaviClusterEvent) => void>();
   const mapHandlers = new Map<string, (e: InaviMapMouseEvent) => void>();
-  /** 지도 움직임 핸들러. 인자가 없어 클릭 쪽과 따로 담는다. */
+  /** Map move handlers. They take no arguments, so they are kept apart from click handlers. */
   const moveHandlers = new Set<() => void>();
+  /** Other map events (`dragstart`, `zoomstart` …). Several listeners per event are allowed. */
+  const eventHandlers = new Map<string, Set<(e: unknown) => void>>();
   const fitCalls: LngLatLike[][] = [];
   const infoWindowContents: string[] = [];
   const infoWindowPositions: PositionLike[] = [];
   const styleUrls: string[] = [];
   const clustererOptions: unknown[] = [];
 
-  /** 지금 보고 있는 화면. 테스트가 `panTo`로 옮긴다. */
+  /** The current view. Tests move it with `panTo`. */
   let view: InaviBounds = FAKE_BOUNDS;
 
   const map = {
@@ -74,9 +76,15 @@ export function createFakeInavi() {
       styleUrls.push(url);
     },
     on: (event: string, handler: (e: InaviMapMouseEvent) => void) => {
-      // 지도 움직임은 인자가 없어 따로 담는다. 여럿이 함께 들을 수 있다.
+      // Map moves take no arguments, so they are kept apart. Several listeners are allowed.
       if (event === 'moveend') {
         moveHandlers.add(handler as unknown as () => void);
+        return;
+      }
+      if (event !== 'click') {
+        const handlers = eventHandlers.get(event) ?? new Set();
+        handlers.add(handler as (e: unknown) => void);
+        eventHandlers.set(event, handlers);
         return;
       }
       mapHandlers.set(event, handler);
@@ -84,6 +92,10 @@ export function createFakeInavi() {
     off: (event: string, handler?: (e: InaviMapMouseEvent) => void) => {
       if (event === 'moveend') {
         moveHandlers.delete(handler as unknown as () => void);
+        return;
+      }
+      if (event !== 'click') {
+        eventHandlers.get(event)?.delete(handler as (e: unknown) => void);
         return;
       }
       mapHandlers.delete(event);
@@ -103,7 +115,10 @@ export function createFakeInavi() {
       },
       Marker: class {
         private readonly at: PositionLike;
-        /** 자기 기록을 들고 있는다. 붙이고 떼는 것까지 기록해야 "걷었는지"를 볼 수 있다. */
+        /**
+         * Holds its own record. Attaching and detaching must be recorded too, to tell whether
+         * it was cleared.
+         */
         private readonly record: RecordedMarker;
         constructor(options: {
           map?: InaviMap;
@@ -179,14 +194,26 @@ export function createFakeInavi() {
     shapes,
     clusterHandlers,
     mapHandlers,
-    /** 지도를 다 옮긴 척한다. 영역을 주면 그 영역으로 옮긴 뒤 알린다. */
-    moveMap: (next?: InaviBounds) => {
+    /**
+     * Pretends the map finished moving. Given an area, moves there first, then notifies with
+     * `payload` (none by default, like a move made by code).
+     */
+    moveMap: (next?: InaviBounds, payload?: unknown) => {
       if (next) view = next;
       moveHandlers.forEach((handler) => {
-        handler();
+        (handler as (e?: unknown) => void)(payload);
       });
     },
     moveHandlers,
+    /** Fires a map event other than `click` and `moveend`, the way the SDK would. */
+    emit: (event: string, payload: unknown = { target: map }) => {
+      eventHandlers.get(event)?.forEach((handler) => {
+        handler(payload);
+      });
+    },
+    /** Number of listeners left on map events other than `click` and `moveend`. */
+    eventListenerCount: () =>
+      [...eventHandlers.values()].reduce((sum, handlers) => sum + handlers.size, 0),
     fitCalls,
     infoWindowContents,
     infoWindowPositions,

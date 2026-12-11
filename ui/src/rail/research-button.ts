@@ -1,49 +1,102 @@
 import { icon } from '../shared/icons';
-import type { InaviBounds, InaviMap } from '../map/inavi';
+import type { InaviBounds, InaviGestureEventType, InaviMap, InaviMapEvent } from '../map/inavi';
 
 /**
- * `현재 지도에서 재검색` — 지도 아래 가운데에 떠 있는 알약 버튼.
+ * "Search this area again": a pill button floating at the bottom center of the map.
  *
- * 레일의 접힌 목록 안에 두었더니 **두 번 눌러야 닿았고, 지도를 옮긴 사람이 그 다음에 할
- * 일이 거기 있는 줄 몰랐다**(실기 피드백). 지도를 옮기는 일과 다시 찾는 일은 한 동작처럼
- * 이어져야 한다 — 네이버 지도도 같은 자리에 같은 모양으로 둔다.
+ * Inside the rail's collapsed list it **took two clicks, and people who moved the map did not
+ * know their next step was there**. Moving the map and searching again should
+ * feel like one motion; other map services put the same shape in the same spot.
  *
- * **처음 보던 영역에서 달라졌을 때 뜬다.** 늘 떠 있으면 방금 받은 결과를 그대로 두고도 다시
- * 찾으라고 권하는 꼴이다.
+ * **It appears once the user has moved the view away from the original area.** Always showing it
+ * would urge a new search while leaving the results just received untouched.
  *
- * 기준은 **처음 화면의 네 귀(좌상·우하)와 견주어 한 변이라도 제 폭의 10% 넘게 밀렸는가**다.
- * "화면 가운데가 처음 영역 밖으로 나갔을 때"로 두었더니 **반 화면을 끌어야 떴다**(실기
- * 피드백). 그만큼 움직였으면 화면 가장자리에는 이미 찾지 않은 데가 들어와 있다.
- * 되돌아오면 다시 숨는다.
+ * The criterion is **whether any edge moved more than 10% of its span relative to the original
+ * view's corners (top-left/bottom-right)**. "When the view center leaves the original area"
+ * required **dragging half a screen**. By then unsearched ground is already
+ * at the edge. Moving back hides it again.
  */
 
-/** 이만큼까지는 같은 화면으로 본다. 손이 떨려 1~2px 밀린 것으로 띄우지 않는다. */
+/** Up to this much counts as the same view. A 1-2px jitter does not show the button. */
 const EDGE_TOLERANCE = 0.1;
 
 /**
- * 뜬 직후의 `moveend`는 **기준을 다시 잡는 데** 쓴다.
+ * **Only moves that follow user input on the map count.**
  *
- * 결과를 그릴 때 `fitCoordinates`가 300ms 동안 화면을 옮긴다(render-host.ts의 `FIT_DURATION`).
- * 그 움직임까지 "사용자가 옮겼다"로 세면 결과가 뜨자마자 버튼이 따라 뜬다.
+ * The map also moves without the user: fitting the view while drawing, and the canvas
+ * re-measuring when the host resizes the frame. Some hosts resize it after the first render,
+ * and the fit animation can end late when the frame is not painted yet. A timer after mounting
+ * cannot cover those, and the button then showed right after the results appeared.
+ *
+ * The map's own gesture events are the main signal: the SDK fires them only for input it handled,
+ * so they arrive even when it keeps the browser events to itself. Browser input on the map is a
+ * second signal for anything the SDK does not report as a gesture (its zoom buttons, keys).
+ *
+ * A gesture marks **the next `moveend` that ends it**, however long the glide after a fling
+ * takes. The mark is used up by that `moveend`, not by a clock.
  */
-const SETTLE_MS = 700;
+
+/**
+ * A mark this old no longer belongs to any move. Only guards against a click that moved nothing
+ * leaving a mark behind for a later move made by code.
+ */
+const STALE_GESTURE_MS = 5000;
+
+/** SDK events that only the user's hands fire. */
+const GESTURE_EVENTS: readonly InaviGestureEventType[] = [
+  'dragstart',
+  'drag',
+  'dragend',
+  'wheel',
+  'dblclick',
+  'touchmove',
+];
+
+/**
+ * SDK events that fire for moves made by code too. Only those carrying the browser event behind
+ * them (`originalEvent`) came from the user.
+ */
+const START_EVENTS: readonly InaviGestureEventType[] = [
+  'movestart',
+  'zoomstart',
+  'rotatestart',
+  'tiltstart',
+];
+
+/** Browser input that starts a gesture on the map. */
+const PRESS_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'wheel', 'keydown'] as const;
+
+/** Browser input that ends one. Listened on the whole window: a drag can end outside the map. */
+const RELEASE_EVENTS = [
+  'pointerup',
+  'pointercancel',
+  'mouseup',
+  'touchend',
+  'touchcancel',
+] as const;
+
+/**
+ * Input on these does not move the map by hand. The rail's fullscreen button resizes the map,
+ * and that resize must not count as the user moving it.
+ */
+const NON_MAP_INPUT = '.map-rail, .research-button';
 
 export interface ResearchButtonOptions {
-  /** 눌렀을 때. 누른 시점의 화면 영역으로 다시 찾는다. */
+  /** On click. Searches again in the view area at the time of the click. */
   onClick: () => void;
 }
 
 export interface ResearchButton {
-  /** 지도를 다시 그리기 전에 부른다. 핸들러를 떼고 버튼을 걷는다. */
+  /** Called before redrawing the map. Detaches handlers and removes the button. */
   destroy(): void;
 }
 
 const MOVED_CLASS = 'is-visible';
 
 /**
- * 버튼을 지도 위에 얹고 지도 움직임을 지켜본다.
+ * Puts the button on the map and watches map movement.
  *
- * @param host 지도 컨테이너(`#map-host`). `position: relative`라 버튼을 그 안에 띄운다.
+ * @param host Map container (`#map-host`). It is `position: relative`, so the button floats inside.
  */
 export function mountResearchButton(
   host: HTMLElement,
@@ -68,30 +121,113 @@ export function mountResearchButton(
     button.classList.remove(MOVED_CLASS);
   };
 
-  const mountedAt = Date.now();
   let base = map.getBounds();
 
-  // **`moveend`만 본다.** 움직이는 동안(`move`)에도 부르면 끌고 다니는 내내 버튼이 깜빡인다.
-  const settle = (): void => {
-    // 그리면서 화면을 맞추는 동안의 움직임은 기준을 다시 잡는 데 쓴다.
-    if (Date.now() - mountedAt < SETTLE_MS) {
-      base = map.getBounds();
+  /** A gesture happened that no `moveend` has used up yet. */
+  let pending = false;
+  let lastGestureAt = Number.NEGATIVE_INFINITY;
+  /** The SDK reports a drag in progress. */
+  let dragging = false;
+  /** A press on the map has not been released yet. */
+  let pressed = false;
+
+  const onMap = (target: EventTarget | null | undefined): boolean =>
+    target instanceof Node &&
+    host.contains(target) &&
+    !(target instanceof Element && target.closest(NON_MAP_INPUT));
+
+  const mark = (): void => {
+    pending = true;
+    lastGestureAt = Date.now();
+  };
+
+  // SDK events. A payload without a browser event is trusted, as the SDK fired it for a gesture.
+  const onGesture = (event?: InaviMapEvent): void => {
+    const target = event?.originalEvent?.target;
+    if (target && !onMap(target)) return;
+    mark();
+  };
+  const onStart = (event?: InaviMapEvent): void => {
+    if (event?.originalEvent) onGesture(event);
+  };
+  const onDragStart = (): void => {
+    dragging = true;
+  };
+  const onDragEnd = (): void => {
+    dragging = false;
+  };
+
+  // Browser events, in the capture phase on the window, so handlers on the map's elements cannot
+  // stop them first. Listeners the SDK itself puts on the window still can; the SDK events cover that.
+  const onPress = (event: Event): void => {
+    if (!onMap(event.target)) return;
+    if (event.type !== 'wheel' && event.type !== 'keydown') pressed = true;
+    mark();
+  };
+  const onRelease = (): void => {
+    if (!pressed) return;
+    pressed = false;
+    mark();
+  };
+
+  const userMoved = (): boolean => pending && Date.now() - lastGestureAt < STALE_GESTURE_MS;
+
+  // **Only `moveend`.** Also reacting during `move` would make the button flicker throughout a
+  // drag.
+  const settle = (event?: InaviMapEvent): void => {
+    // A `moveend` carrying a browser event was ended by the user's hand.
+    const byUser = userMoved() || event?.originalEvent !== undefined;
+    // While the hand is still on the map, more of the same gesture follows.
+    if (!dragging && !pressed) pending = false;
+    if (!byUser) {
+      // Not the user's move: the new view becomes the baseline. Once shown, the button stays until
+      // the user moves back or presses it; a resize alone does not hide it.
+      if (!button.classList.contains(MOVED_CLASS)) base = map.getBounds();
       return;
     }
     button.classList.toggle(MOVED_CLASS, leftArea(base, map));
   };
 
+  const capture = { capture: true, passive: true };
+  GESTURE_EVENTS.forEach((type) => {
+    map.on(type, onGesture);
+  });
+  START_EVENTS.forEach((type) => {
+    map.on(type, onStart);
+  });
+  map.on('dragstart', onDragStart);
+  map.on('dragend', onDragEnd);
+  PRESS_EVENTS.forEach((type) => {
+    window.addEventListener(type, onPress, capture);
+  });
+  RELEASE_EVENTS.forEach((type) => {
+    window.addEventListener(type, onRelease, capture);
+  });
   map.on('moveend', settle);
 
   return {
     destroy(): void {
       map.off('moveend', settle);
+      GESTURE_EVENTS.forEach((type) => {
+        map.off(type, onGesture);
+      });
+      START_EVENTS.forEach((type) => {
+        map.off(type, onStart);
+      });
+      map.off('dragstart', onDragStart);
+      map.off('dragend', onDragEnd);
+      PRESS_EVENTS.forEach((type) => {
+        window.removeEventListener(type, onPress, capture);
+      });
+      RELEASE_EVENTS.forEach((type) => {
+        window.removeEventListener(type, onRelease, capture);
+      });
       button.remove();
     },
   };
 }
 
-/** 처음 화면과 달라졌는가. 네 변을 각각 제 폭에 견준다. */
+/** Whether the view differs from the original. Each of the four edges is compared to its span. */
 function leftArea(base: InaviBounds, map: InaviMap): boolean {
   const now = map.getBounds();
   const width = Math.abs(base.east - base.west) || Number.EPSILON;

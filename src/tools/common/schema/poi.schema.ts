@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { anyObject, openObject, opt } from '@/tools/common/schema/inavi-response.schema';
 
 /**
- * POI 한 건. 통합 검색·주변 카테고리 검색이 **같은 38개 필드**를 쓴다 (실측으로 차집합 0).
+ * A single POI. Unified search and nearby category search use **the same 38 fields** (no
+ * difference found when measured).
  *
- * 좌표는 용도별로 따로 있다 — `dpx`/`dpy`는 지도 표출용(건물 중심), `rpx`/`rpy`와
- * `routepoints[]`는 차량 진입로, `entrypoint`는 진입 지점이다. 표출용 좌표를 경로 탐색에
- * 넘기면 불필요한 우회·U턴이 생긴다.
+ * Coordinates are separate by purpose: `dpx`/`dpy` are for map display (building center),
+ * `rpx`/`rpy` and `routepoints[]` are vehicle entrances, and `entrypoint` is the entry point.
+ * Passing display coordinates to routing causes needless detours and U-turns.
  */
 export const poiSchema = openObject({
   poiid: opt.num('Unique POI id'),
@@ -54,10 +55,11 @@ export const poiSchema = openObject({
   updateTS: opt.str('Last update timestamp of the record'),
 
   /**
-   * `subpoi.poi[]`가 자기 자신을 가리키는 순환 참조라 재귀로 선언할 수 없다.
+   * `subpoi.poi[]` is a circular reference to itself, so it cannot be declared recursively.
    *
-   * 한 겹만 모양을 밝히고 그 안은 열어 둔다 (`anyObject`). 이 도구들은 `depth` 인자를
-   * 노출하지 않아 하위 시설물을 요청할 수단이 없고, 실측 픽스처 3종 모두 `{count: 0, poi: []}`다.
+   * Only one level of its shape is declared and the inside is left open (`anyObject`). These
+   * tools do not expose a `depth` argument, so there is no way to request sub-facilities, and
+   * all three measured fixtures are `{count: 0, poi: []}`.
    */
   subpoi: openObject({
     count: opt.num('Number of sub-POIs'),
@@ -90,11 +92,11 @@ export const poiSchema = openObject({
 }).describe('A single place (POI)');
 
 /**
- * 통합 검색 도구가 내보내는 POI. 국문 쌍(`*_ko`)까지 더한 상위집합이다.
+ * POI emitted by the unified search tool. A superset that adds the Korean pairs (`*_ko`).
  *
- * 한 도구가 언어에 따라 두 API를 갈라 부르므로 양쪽을 한 스키마로 덮는다.
- * **한국어 외 언어에서는 `haengcode` · `address_haeng` · `externallink`가 빠진다.**
- * 필드를 잃는 게 아니라 사용자가 언어를 고르며 함께 고르는 것이다.
+ * One tool calls one of two APIs depending on the language, so one schema covers both.
+ * **For languages other than Korean, `haengcode`, `address_haeng` and `externallink` are
+ * missing.** These fields are not lost; the user chooses them along with the language.
  */
 export const globalPoiSchema = poiSchema
   .extend({
@@ -112,10 +114,10 @@ export const globalPoiSchema = poiSchema
   .describe('A single place (POI). The `*_ko` fields are filled only for non-Korean searches');
 
 /**
- * 통합 검색의 주소 결과 한 건.
+ * A single address result from unified search.
  *
- * 행정구역 분해 필드 6종(`address_sido`~`haengcode`)은 **한국어 검색에만** 온다.
- * 다국어 검색은 그 대신 국문 쌍을 준다.
+ * The six administrative breakdown fields (`address_sido` to `haengcode`) come **only for Korean
+ * searches**. Multilingual search provides the Korean pairs instead.
  */
 export const searchAdmSchema = openObject({
   type: opt.num('Match type. 1=district, 2=lot number, 3=road address'),
@@ -141,7 +143,7 @@ export const searchAdmSchema = openObject({
   haengcode: opt.str('Administrative-dong code. Korean-language searches only'),
 }).describe('A single address match');
 
-/** 다국어 검색의 주소 결과. 국문 쌍이 붙는다. */
+/** Address result from multilingual search, with Korean pairs attached. */
 export const globalAdmSchema = searchAdmSchema
   .extend({
     address_ko: opt.str('Korean full address'),

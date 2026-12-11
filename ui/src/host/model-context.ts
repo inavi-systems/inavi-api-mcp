@@ -3,33 +3,35 @@ import type { AddressAdm, EntryPoint, SearchPoi, ToolPayload } from '../shared/p
 import { describeType } from '../render/entry-points';
 
 /**
- * 템플릿이 스스로 한 조회를 **모델에게만** 알린다.
+ * Tells **only the model** about lookups the template made on its own.
  *
- * 재검색·쪽 넘기기·옵션 변경·분류 필터는 모델을 거치지 않으므로 **모델은 사용자가 지도에서
- * 무엇을 했는지 모른다.** 판교를 보다가 강남으로 옮겨 다시 찾아 놓고 "여기서 제일 가까운
- * 데는?"이라고 물으면 모델은 판교 결과로 답한다.
+ * Re-search, paging, option changes and category filters bypass the model, so **the model does
+ * not know what the user did on the map.** After moving from Pangyo to Gangnam and searching
+ * again, asking "which is closest here?" gets an answer based on the Pangyo results.
  *
- * `대화로` 버튼은 한 건씩, 그것도 대화에 남는다. 규격의 `모델 컨텍스트 갱신`은 **대화에
- * 남기지 않고** 모델에게만 알린다.
+ * The "to conversation" button sends one item at a time and stays in the conversation. The spec's
+ * model context update informs **only the model, leaving nothing in the conversation**.
  *
- * **Optional이라 보장이 없다.** 안 받는 호스트에서도 지도는 그대로 돌아야 하므로 실패를
- * 삼킨다. 다만 조용히 삼키면 "왜 모델이 모르지?"를 알 길이 없어, 실패했다는 것만 돌려준다.
+ * **Being Optional, it is not guaranteed.** The map must keep working on hosts that do not
+ * accept it, so failures are swallowed. But silent swallowing hides "why doesn't the model
+ * know?", so we return whether it failed.
  */
 
-/** 모델에게 보낼 목록 길이. 컨텍스트에 실리는 것이라 짧게 유지한다. */
+/** Length of the list sent to the model. It lands in the context, so keep it short. */
 const MAX_ITEMS = 5;
 
 /**
- * @returns 모델에게 닿았으면 `true`. 호스트가 안 받으면 `false`.
+ * @returns `true` if it reached the model, `false` if the host does not accept it.
  *
- * **`resolve`를 성공으로 믿지 않는다.** 호스트가 조용히 삼켜도 `resolve`가 떨어져, 예외만
- * 보면 성공으로 세고 사용자는 아무 안내도 못 받는다(실측 — 재검색 뒤 모델이 "지도 동작은
- * 전달되지 않는다"고 답했고 실패 띠도 뜨지 않았다). 호스트는 접속할 때 이 기능을 받는지
- * 능력으로 알려 주므로(`getHostCapabilities().updateModelContext`), **부르기 전에 그것부터 본다.**
+ * **A resolved promise is not trusted as success.** It resolves even when the host silently drops
+ * it, so checking only for exceptions counts success and the user gets no notice (measured: after
+ * a re-search the model said "map actions are not passed along" and no failure strip appeared).
+ * The host declares this capability on connect (`getHostCapabilities().updateModelContext`),
+ * **so check that first.**
  *
- * 그 값은 불리언이 아니라 **모달리티 목록**이다 — `{ text?, image?, audio?, resource?,
- * structuredContent? }`. 객체가 있다는 것만 보면 `{}`(받긴 하는데 지원하는 모달리티는 없음)을
- * 통과시킨다. 우리가 보내는 것은 글 블록이므로 **`text`를 본다.**
+ * That value is a **list of modalities**, not a boolean: `{ text?, image?, audio?, resource?,
+ * structuredContent? }`. Checking only that the object exists lets `{}` (accepted, but with no
+ * supported modality) through. We send text blocks, so **check `text`.**
  */
 export async function reportToModel(text: string): Promise<boolean> {
   if (!app.getHostCapabilities()?.updateModelContext?.text) return false;
@@ -43,10 +45,10 @@ export async function reportToModel(text: string): Promise<boolean> {
 }
 
 /**
- * 템플릿이 가져온 검색 결과를 모델이 읽을 문장으로 만든다.
+ * Turns search results fetched by the template into sentences the model can read.
  *
- * 원본 JSON을 그대로 싣지 않는다. 모델에게 필요한 것은 **무엇을 했고 무엇이 나왔는지**이고,
- * 전체를 실으면 서버가 좌표·중복을 덜어 줄여 둔 것을 여기서 도로 늘리는 셈이 된다.
+ * The raw JSON is not sent. The model needs **what was done and what came back**; sending
+ * everything would re-inflate what the server already trimmed of coordinates and duplicates.
  */
 export function buildSearchReport(action: string, payload: ToolPayload | undefined): string {
   const poi = payload?.data?.poi ?? [];
@@ -74,8 +76,8 @@ function describePoi(item: SearchPoi): string {
 }
 
 /**
- * 지오코딩은 장소가 아니라 **주소 후보**를 돌려준다(`adm[]`). 쪽을 넘긴 뒤 `poi`만 읽으면
- * 모델이 "표시할 장소가 없다"를 받는다.
+ * Geocoding returns **address candidates**, not places (`adm[]`). Reading only `poi` after paging
+ * would tell the model "no places to show".
  */
 function addressCandidates(payload: ToolPayload | undefined): AddressAdm[] {
   const adm = payload?.data?.adm;
@@ -88,7 +90,7 @@ function describeAdm(adm: AddressAdm): string {
   return [adm.buildname, road, lot].filter(Boolean).join(' · ');
 }
 
-/** 진입 지점에는 이름이 없다. 종류와 좌표가 전부라 그 둘을 적는다. */
+/** Entry points have no name. Type and coordinates are all there is, so write those two. */
 function describeEntry(entry: EntryPoint): string {
   const position = entry.x !== undefined && entry.y !== undefined ? `${entry.x}, ${entry.y}` : '';
   return [describeType(entry.type), position].filter(Boolean).join(' · ');

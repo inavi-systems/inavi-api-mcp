@@ -3,8 +3,8 @@ import type { SearchArea } from '../host/tool-context';
 import { SEARCH_AREA_STYLE, themed } from './map-colors';
 
 /**
- * 검색 영역·반경을 지도에 그린다 (기반 예제: shapes-circle, shapes-polygon).
- * 원이든 사각이든 같은 "검색 범위"라 색은 하나다 (map-colors.ts).
+ * Draws the search area/radius on the map (based on examples: shapes-circle, shapes-polygon).
+ * Circle or rectangle, it is the same "search range", so there is one color (map-colors.ts).
  */
 export function drawSearchArea(
   inavi: InaviNamespace,

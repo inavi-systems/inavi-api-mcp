@@ -10,8 +10,9 @@ import { showMapInputSchema } from '@/tools/common/schema/show-map.input.schema'
 import { nearbyCategoryDataSchema } from '@/tools/search/schema/search.output.schema';
 
 /**
- * ⚠️ `sortopt`가 통합 검색과 **정반대**다. 통합 검색은 1=명칭순·2=거리순인데 이쪽은 그 반대다.
- * 숫자를 그대로 통과시키면 조용히 틀리므로 의미 기반 입력으로 받아 여기서 옮긴다.
+ * ⚠️ `sortopt` is **the opposite** of unified search. Unified search uses 1=by name, 2=by
+ * distance; this one is reversed. Passing numbers through would be silently wrong, so the input
+ * is semantic and mapped here.
  */
 const SORT_OPTION = { distance: '1', name: '2' } as const;
 const AREA_OPTION = { bbox: '1', radius: '2' } as const;
@@ -76,8 +77,9 @@ export function registerSearchNearbyCategoryTool(server: McpServer): void {
       ),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, area, sort, x2, y2, radius, ...rest }) => {
-      // 조합 제약은 런타임에서 본다.
+    async (input) => {
+      const { showMap, area, sort, x2, y2, radius, ...rest } = input;
+      // Argument combination constraints are checked at runtime.
       if (area === 'bbox' && (x2 === undefined || y2 === undefined)) {
         throw new Error(
           'area="bbox" requires the bottom-right coordinates x2 and y2. Supply both, or switch ' +
@@ -100,7 +102,7 @@ export function registerSearchNearbyCategoryTool(server: McpServer): void {
         sortopt: sort ? SORT_OPTION[sort] : undefined,
       });
 
-      return toolResult(toDataEnvelope(raw, 'rename'), { kind: 'nearby', showMap });
+      return toolResult(toDataEnvelope(raw, 'rename'), { input, kind: 'nearby', showMap });
     },
   );
 }

@@ -2,14 +2,14 @@ import { applyDocumentTheme } from '@modelcontextprotocol/ext-apps';
 import type { McpUiTheme } from '@modelcontextprotocol/ext-apps';
 
 /**
- * 템플릿 테마.
+ * Template theme.
  *
- * 기본은 호스트를 따라가되(`auto`), 사용자가 직접 바꿀 수도 있다.
- * 호스트가 테마를 바꿔 알려와도 사용자가 고른 값이 있으면 그쪽이 이긴다.
+ * Follows the host by default (`auto`), but the user can change it.
+ * Even if the host reports a theme change, the user's choice wins if there is one.
  *
- * 조작 UI에서는 **밝게 ↔ 어둡게 두 상태로만** 보인다(`toggleTheme`). 아이콘 버튼 하나로
- * 세 상태를 돌리면 지금 무엇이 켜진 것인지 알 수 없기 때문이다. `auto`는 사용자가 한 번도
- * 누르지 않은 처음 상태로만 남는다.
+ * The controls show **only two states, light and dark** (`toggleTheme`). Cycling three states on
+ * one icon button leaves it unclear what is on. `auto` remains only as the initial state before
+ * the user ever presses it.
  */
 export type ThemePreference = 'auto' | 'light' | 'dark';
 
@@ -17,19 +17,19 @@ let preference: ThemePreference = 'auto';
 let hostTheme: McpUiTheme | undefined;
 
 /**
- * 마지막으로 반영한 실효 테마. 바뀔 때만 구독자에게 알린다.
+ * Last applied effective theme. Subscribers are notified only on change.
  *
- * 처음 값을 비워 두면 안 된다. 호스트 컨텍스트는 **첫 결과를 그린 뒤에 오는 일이 있어**,
- * 첫 적용을 알리지 않으면 호스트가 어둡다고 알려와도 지도가 밝은 채로 남는다.
+ * The initial value must not be empty. The host context **can arrive after the first result is
+ * drawn**, so without announcing the first one the map stays light even if the host says dark.
  */
 let applied: McpUiTheme = systemTheme();
 
 /**
- * 실효 테마가 바뀌었을 때 알림을 받는다.
+ * Gets notified when the effective theme changes.
  *
- * 지도 스타일이 테마를 따라가기 때문에 필요하다 — 어두운 테마에서는 야간 스타일을 쓰는데,
- * 이미 그려 둔 지도에 `setStyle`을 걸면 마커가 사라지므로 **처음부터 다시 그려야** 한다
- * (map-style.ts의 `applyStoredMapStyle` 주석 참고).
+ * Needed because the map style follows the theme: the dark theme uses the night style, and calling
+ * `setStyle` on a drawn map makes markers vanish, so it **must be redrawn from scratch**
+ * (see the `applyStoredMapStyle` comment in map-style.ts).
  */
 const listeners = new Set<() => void>();
 
@@ -38,11 +38,11 @@ export function onEffectiveThemeChange(listener: () => void): void {
 }
 
 /**
- * 호스트가 알려준 테마. `auto`일 때만 쓰인다.
+ * Theme the host reported. Used only in `auto`.
  *
- * **모른다고 알려 오면 알던 값을 지우지 않는다.** 표시 모드를 바꿀 때 오는 컨텍스트에
- * `theme`이 빠져 있는 경우가 있는데, 그대로 받으면 어둡게 보던 화면이 전체화면으로
- * 넘어가는 순간 밝게로 떨어진다 (실기에서 확인).
+ * **An "unknown" report does not erase the known value.** Context sent on display mode changes
+ * sometimes lacks `theme`; taking it as-is would drop a dark screen to light the moment it goes
+ * fullscreen.
  */
 export function setHostTheme(theme: McpUiTheme | undefined): void {
   if (theme === undefined) return;
@@ -60,7 +60,7 @@ export function getThemePreference(): ThemePreference {
   return preference;
 }
 
-/** 지금 보이는 테마. 호스트 추종(`auto`)까지 풀어 둘 중 하나로 답한다. */
+/** The theme currently shown. Resolves host-following (`auto`) into one of the two. */
 export function resolvedTheme(): McpUiTheme {
   return preference === 'auto' ? (hostTheme ?? systemTheme()) : preference;
 }
@@ -69,7 +69,7 @@ export function isDarkTheme(): boolean {
   return resolvedTheme() === 'dark';
 }
 
-/** 지금의 반대로 뒤집는다. 누르는 순간부터 호스트 추종을 그만두고 사용자 선택이 된다. */
+/** Flips to the opposite. From that press on, it stops following the host and is a user choice. */
 export function toggleTheme(): void {
   setThemePreference(isDarkTheme() ? 'light' : 'dark');
 }
@@ -77,9 +77,9 @@ export function toggleTheme(): void {
 function applyTheme(): void {
   const next = resolvedTheme();
   applyDocumentTheme(next);
-  // **`body`에도 표시한다.** `applyDocumentTheme`은 `:root`에 `data-theme`를 걸지만,
-  // 호스트도 `:root`에 자기 변수를 인라인으로 꽂는다(`applyHostStyleVariables`).
-  // 한 칸 안쪽인 `body`에서 정한 값은 그 인라인보다 가까워 확실히 이긴다.
+  // **Mark `body` too.** `applyDocumentTheme` sets `data-theme` on `:root`, but the host also
+  // injects its own variables inline on `:root` (`applyHostStyleVariables`).
+  // Values set on `body`, one level in, are closer than that inline style and reliably win.
   document.body.classList.toggle('theme-dark', next === 'dark');
 
   if (next === applied) return;
@@ -88,7 +88,7 @@ function applyTheme(): void {
   listeners.forEach((listener) => listener());
 }
 
-/** 호스트가 한 번도 알려 주지 않았을 때. 밝게로 못박는 것보다 기기 설정을 따르는 편이 낫다. */
+/** When the host never reported one. Following the device setting beats forcing light. */
 function systemTheme(): McpUiTheme {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }

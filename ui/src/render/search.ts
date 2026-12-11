@@ -7,31 +7,34 @@ import { drawFeatures, featureList, featurePositions, type MapFeature } from './
 import type { RenderResult } from './result';
 
 /**
- * 통합 검색 결과 렌더링. (기반 예제: infowindow-clustered-markers)
+ * Unified search result rendering. (Based on example: infowindow-clustered-markers)
  *
- * **장소(`poi`)와 주소(`adm`)를 한 지도에 섞지 않는다.** 성격이 다른 결과이고, 공간 조건이
- * `adm`에는 안 걸려서 섞으면 수백 km 밖 주소가 화면을 끌고 간다. 한 번에 한 종류만 올리고
- * 둘 다 왔을 때만 전환 스위치를 만든다 (`controls.ts`). 숨긴 쪽은 요약에 건수로 남긴다.
+ * **Places (`poi`) and addresses (`adm`) are not mixed on one map.** They are different kinds of
+ * results, and spatial conditions do not apply to `adm`, so mixing lets addresses hundreds of km
+ * away drag the view off. One kind at a time; a switch is built only when both arrived
+ * (`controls.ts`). The hidden kind remains as a count in the summary.
  *
- * 마커·정보창·목록 마크업은 이 파일이 만들지 않는다 — 응답을 `MapFeature`로 옮기는 데까지만
- * 하고 나머지는 render/result.ts가 모든 결과에 같은 규칙으로 처리한다.
+ * This file does not build markers, info windows or list markup: it only maps the response to
+ * `MapFeature`, and render/result.ts handles the rest under the same rules for all results.
  */
 
-/** 통합 검색이 돌려주는 두 가지 결과. 지도에는 **한 번에 한 종류만** 올린다. */
+/** The two kinds unified search returns. Only **one kind at a time** goes on the map. */
 export type SearchView = 'place' | 'address';
 
-/** 각 종류의 건수. 전환 스위치를 만들지 말지는 부르는 쪽이 이것으로 정한다. */
+/** Count per kind. The caller uses this to decide whether to build the switch. */
 export interface SearchCounts {
   place: number;
   address: number;
 }
 
 export interface SearchRenderOptions {
-  /** 지도에 올릴 종류. 기본은 장소다. */
+  /** Kind to put on the map. Defaults to places. */
   view?: SearchView;
 }
 
-/** 어느 종류를 보여줄지 고른다. 고른 쪽이 비어 있으면 있는 쪽으로 넘어간다. */
+/**
+ * Picks which kind to show. If the picked kind is empty, falls over to the one that has results.
+ */
 export function resolveSearchView(
   counts: SearchCounts,
   wanted: SearchView | undefined,
@@ -63,7 +66,7 @@ export function renderSearch(
     (feature): feature is MapFeature => feature !== undefined,
   );
 
-  // 결과가 수십 건이라 뭉쳐 올린다. 뭉치는 규칙은 render/cluster.ts가 쥔다.
+  // Dozens of results, so they are clustered. render/cluster.ts owns the clustering rules.
   drawFeatures(inavi, map, features, { cluster: true });
 
   return {
@@ -74,13 +77,13 @@ export function renderSearch(
 }
 
 /**
- * 요약 한 줄.
+ * The one-line summary.
  *
- * 숨긴 쪽 건수는 **보기 스위치가 이미 양쪽을 다 적어 주므로**(둘 다 있을 때만 생긴다)
- * 여기서 뺀다.
+ * The hidden kind's count is dropped here, **since the view switch already shows both sides**
+ * (it exists only when both are present).
  *
- * 전체 건수는 **보고 있는 종류의 것만** 쓴다. `totalcount`는 장소와 주소를 합친 값이라
- * "전체 116건"이 무엇의 116인지 알 수 없었다 — `poitotalcount`·`admtotalcount`로 가른다.
+ * The total uses **only the kind being viewed**. `totalcount` combines places and addresses, so
+ * it was unclear what "116 total" counted; split with `poitotalcount`/`admtotalcount`.
  */
 function buildSummary(counts: SearchCounts, view: SearchView, data: SearchTotals): string {
   if (counts.place === 0 && counts.address === 0) return '검색 결과가 없습니다.';
@@ -95,7 +98,7 @@ function buildSummary(counts: SearchCounts, view: SearchView, data: SearchTotals
     : `${label} ${shown}건`;
 }
 
-/** 요약에 쓰는 건수 필드만 따로 받는다. */
+/** Takes only the count fields used in the summary. */
 interface SearchTotals {
   totalcount?: number;
   poitotalcount?: number;
@@ -109,7 +112,7 @@ function poiFeature(poi: SearchPoi): MapFeature | undefined {
 
   return {
     position: [lng, lat],
-    // 경로에 넘길 때는 **차량 진입로 좌표**를 쓴다 (map-picks.ts).
+    // Routing uses the **vehicle entrance coordinates** (map-picks.ts).
     routePosition: routePositionOf(poi) ?? [lng, lat],
     role: 'place',
     title: poi.name1 ?? '(이름 없음)',
@@ -137,12 +140,14 @@ function admFeature(adm: AddressAdm): MapFeature | undefined {
   };
 }
 
-/** 도로명 주소 한 줄. 없으면 비워 둔다 — 정보창은 줄 자체를 만들지 않는다. */
+/** One road-name address line. Empty if absent; info windows do not build the row at all. */
 function roadAddressOf(item: SearchPoi | AddressAdm): string | undefined {
   return item.roadname ? [item.roadname, item.roadjibun].filter(Boolean).join(' ') : undefined;
 }
 
-/** 지번 주소 한 줄. `address`는 동까지, `jibun`이 번지다. */
+/**
+ * One lot-number address line. `address` goes down to the neighborhood, `jibun` is the lot number.
+ */
 function lotAddressOf(item: SearchPoi | AddressAdm): string | undefined {
   return [item.address, item.jibun].filter(Boolean).join(' ') || undefined;
 }

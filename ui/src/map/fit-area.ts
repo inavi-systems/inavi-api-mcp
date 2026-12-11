@@ -2,10 +2,11 @@ import type { FitPadding, LngLatLike } from './inavi';
 import type { SearchArea } from '../host/tool-context';
 
 /**
- * 요청한 검색 영역이 있으면 결과가 아니라 그 영역에 맞춘다.
+ * If a search area was requested, fit to that area rather than to the results.
  *
- * 반경·영역은 `poi`에만 걸려서(CLAUDE.md), 500m를 물어도 수백 km 밖 주소가 섞여 올 수 있다.
- * 결과에 맞추면 그 한 점 때문에 화면이 전국으로 벌어진다. 영역 밖 결과를 지우지는 않는다.
+ * Radius/area apply only to `poi`, so asking for 500m can still bring addresses
+ * hundreds of km away. Fitting to results would zoom out to the whole country for that one point.
+ * Results outside the area are not removed.
  */
 export function fitTarget(coordinates: LngLatLike[], area: SearchArea | undefined): LngLatLike[] {
   if (!area) return coordinates;
@@ -14,16 +15,16 @@ export function fitTarget(coordinates: LngLatLike[], area: SearchArea | undefine
   return corners.length > 0 ? corners : coordinates;
 }
 
-/** 위도 1도는 어디서나 약 111km다. 경도는 위도가 올라갈수록 좁아진다. */
+/** One degree of latitude is about 111km everywhere. Longitude narrows as latitude rises. */
 const KM_PER_DEGREE_LAT = 111;
 
-/** 원에 외접하는 사각형. `fitCoordinates`가 점 목록만 받아 원을 그대로 넘길 수 없다. */
+/** Rectangle circumscribing the circle. `fitCoordinates` takes only points, not a circle. */
 function circleCorners(center: LngLatLike, radiusKm: number): LngLatLike[] {
   const [lng, lat] = center;
   if (!Number.isFinite(lng) || !Number.isFinite(lat) || !(radiusKm > 0)) return [];
 
   const dLat = radiusKm / KM_PER_DEGREE_LAT;
-  // 위도가 높을수록 경도 한 도의 실제 거리가 짧아진다. 보정하지 않으면 동서가 좁게 잡힌다.
+  // Higher latitude means a shorter degree of longitude. Uncorrected, east-west is too narrow.
   const shrink = Math.cos((lat * Math.PI) / 180);
   const dLng = shrink > 0.01 ? dLat / shrink : dLat;
 
@@ -35,24 +36,24 @@ function circleCorners(center: LngLatLike, radiusKm: number): LngLatLike[] {
   ];
 }
 
-/** 결과 둘레에 남기는 여백. 핀이 화면 가장자리에 붙지 않게 한다. */
+/** Padding around results so pins do not touch the screen edge. */
 export const FIT_PADDING = 70;
 
-/** 패널 오른쪽 끝에서 결과까지 띄울 거리. 핀 그림이 패널 테에 걸치지 않을 만큼. */
+/** Gap from the panel's right edge to the results, so pins do not overlap the panel border. */
 const PANEL_GAP = 24;
 
-/** 패널을 비키고도 결과에 남아야 하는 너비. 이보다 좁으면 비키지 않는다. */
+/** Width that must remain for results after avoiding the panel. If narrower, do not avoid it. */
 const MIN_FIT_WIDTH = 160;
 
 /**
- * 펼친 결과 패널을 비켜서 맞춘다.
+ * Fits while avoiding the expanded result panel.
  *
- * 패널이 지도의 왼쪽을 위에서 아래까지 덮는데, 지도 전체에 맞추면 **왼쪽에 놓인 결과가
- * 처음부터 패널 밑에 깔린다**(실기 피드백). 패널 오른쪽 끝을 지도의 왼쪽 끝으로 보고
- * 남은 자리의 가운데에 결과를 둔다. 남은 자리가 너무 좁으면 SDK가 맞추지 못하므로
- * 그때는 그대로 둔다 — 결과가 일부 가리는 편이 엉뚱한 자리로 가는 것보다 낫다.
+ * The panel covers the left of the map top to bottom, so fitting to the whole map **leaves results
+ * on the left hidden under the panel from the start**. Treat the panel's right
+ * edge as the map's left edge and center the results in the remaining space. If that space is too
+ * narrow the SDK cannot fit, so leave it: partly hidden results beat jumping somewhere odd.
  *
- * @param panelRight 지도 왼쪽 끝에서 잰 패널 오른쪽 끝. 패널을 접었으면 넘기지 않는다.
+ * @param panelRight Panel's right edge measured from the map's left edge. Omit if collapsed.
  */
 export function fitPadding(mapWidth: number, panelRight: number | undefined): FitPadding {
   if (panelRight === undefined || panelRight <= 0) return FIT_PADDING;
