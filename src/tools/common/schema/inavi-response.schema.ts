@@ -73,6 +73,9 @@ function mapViewOutputSchema() {
       })
       .optional()
       .describe('Map view only: pin labels taken from the tool input. Ignore in answers.'),
+    toolInput: anyObject(
+      'Map view only: the arguments this result was produced with. Ignore in answers.',
+    ).optional(),
   };
 }
 

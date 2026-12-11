@@ -15,7 +15,8 @@ import type { WaypointPlaces } from '@/tools/common/schema/waypoint-place.input.
  *
  * Some hosts drop `_meta` from the result they hand to the view, so everything the view reads
  * from `_meta` is also put in `structuredContent` (declared in `dataEnvelopeOutputSchema`):
- * `kind`, `showMap`, `places`, and the split coordinates as encoded polylines (`polyline.ts`).
+ * `kind`, `showMap`, `places`, `toolInput`, and the split coordinates as encoded polylines
+ * (`polyline.ts`).
  * `_meta` keeps the raw arrays as before. `content` stays the plain body: the model does not
  * need any of this.
  */
@@ -37,7 +38,8 @@ export interface ToolResultOptions {
    */
   places?: WaypointPlaces;
   /**
-   * The validated arguments of this call (schema defaults applied). Sent as `_meta.toolInput`.
+   * The validated arguments of this call (schema defaults applied). Sent as `toolInput` in both
+   * `structuredContent` and `_meta`.
    *
    * The template re-calls tools with these (area re-search, language, paging, route options) and
    * draws the search radius or box from them. The tool-input notification is not delivered the
@@ -60,6 +62,7 @@ export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
       ...(routeCoords ? { encodedRoute: encodeRouteSegments(routeCoords) } : {}),
       ...(polygonCoords ? { encodedPolygons: encodePolygons(polygonCoords) } : {}),
       ...(places ? { places } : {}),
+      ...(input ? { toolInput: input } : {}),
     },
     _meta: {
       kind,

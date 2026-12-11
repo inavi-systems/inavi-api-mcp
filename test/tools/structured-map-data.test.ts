@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { Ajv } from 'ajv';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { normalizeObjectSchema } from '@modelcontextprotocol/sdk/server/zod-compat.js';
@@ -11,6 +11,7 @@ import {
   type EncodedRoute,
 } from '../../ui/src/shared/polyline';
 import searchFixture from '../fixtures/search.response.json';
+import nearbyFixture from '../fixtures/nearby-category-search.response.json';
 import routeFixture from '../fixtures/route.response.json';
 import pedestrianFixture from '../fixtures/route-pedestrian.response.json';
 import boundaryFixture from '../fixtures/admin-to-polygon.response.json';
@@ -24,6 +25,7 @@ import boundaryFixture from '../fixtures/admin-to-polygon.response.json';
 const mocks = vi.hoisted(() => ({
   searchPlaces: vi.fn(),
   searchPlacesGlobal: vi.fn(),
+  searchNearbyCategory: vi.fn(),
   findRoute: vi.fn(),
   findPredictedRoute: vi.fn(),
   findPedestrianRoute: vi.fn(),
@@ -35,6 +37,7 @@ vi.mock('@/clients/route.client', () => ({ routeClient: mocks }));
 vi.mock('@/clients/spatial.client', () => ({ spatialClient: mocks }));
 
 const { registerSearchPlacesTool } = await import('@/tools/search/search.tool');
+const { registerSearchNearbyCategoryTool } = await import('@/tools/search/nearby.tool');
 const { registerFindRouteTool } = await import('@/tools/route/route.tool');
 const { registerFindWalkingRouteTool } = await import('@/tools/route/walking.tool');
 const { registerGetAdminBoundaryTool } = await import('@/tools/spatial/spatial.tool');
@@ -44,7 +47,10 @@ interface Result {
   structuredContent: Record<string, unknown>;
   _meta: Record<string, unknown>;
 }
-type ToolConfig = { outputSchema: Record<string, z.ZodTypeAny> };
+type ToolConfig = {
+  inputSchema: Record<string, z.ZodTypeAny>;
+  outputSchema: Record<string, z.ZodTypeAny>;
+};
 type Handler = (args: Record<string, unknown>) => Promise<Result>;
 
 function collectTool(register: (server: McpServer) => void) {
@@ -115,6 +121,7 @@ const rawPaths = (fixture: typeof routeFixture | typeof pedestrianFixture) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.searchPlaces.mockResolvedValue(structuredClone(searchFixture));
+  mocks.searchNearbyCategory.mockResolvedValue(structuredClone(nearbyFixture));
   mocks.findRoute.mockResolvedValue(structuredClone(routeFixture));
   mocks.findPedestrianRoute.mockResolvedValue(structuredClone(pedestrianFixture));
   mocks.getAdminBoundary.mockResolvedValue(structuredClone(boundaryFixture));
@@ -228,5 +235,52 @@ describe('map data in structured content', () => {
       undeclared: 1,
     });
     expect(errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('tool arguments in structured content', () => {
+  /** Runs the tool the way the SDK does: arguments validated first, schema defaults applied. */
+  async function callValidated(register: (server: McpServer) => void, args: object) {
+    const { config, handler } = collectTool(register);
+    const result = await handler(z.object(config.inputSchema).parse(args));
+    return { config, result };
+  }
+
+  it.each([
+    [
+      'search_nearby_category, radius',
+      registerSearchNearbyCategoryTool,
+      { showMap: true, catecode: '070101', area: 'radius', x1: 127.1, y1: 37.4, radius: 500 },
+    ],
+    [
+      'search_nearby_category, bbox',
+      registerSearchNearbyCategoryTool,
+      { catecode: '070101', area: 'bbox', x1: 127.1, y1: 37.41, x2: 127.12, y2: 37.39 },
+    ],
+    [
+      'find_route',
+      registerFindRouteTool,
+      {
+        startX: 127.111,
+        startY: 37.395,
+        endX: 127.222,
+        endY: 37.495,
+        startPlace: { name: 'Start' },
+      },
+    ],
+    [
+      'get_admin_boundary',
+      registerGetAdminBoundaryTool,
+      { query: '4113510900', level: 'eupmyeondong' },
+    ],
+  ] as const)('%s — carries toolInput and passes the schema', async (_n, register, args) => {
+    const { config, result } = await callValidated(register, args);
+    const sc = result.structuredContent;
+
+    expect(validateOutput(config, sc)).toEqual([]);
+    expect(sc.toolInput).toMatchObject(args);
+    // Same arguments in both places; _meta keeps its copy.
+    expect(sc.toolInput).toEqual(result._meta.toolInput);
+    expect(result.content[0]!.text).not.toContain('toolInput');
   });
 });
