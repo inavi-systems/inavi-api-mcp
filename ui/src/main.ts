@@ -2,20 +2,18 @@ import './styles.css';
 import { applyHostFonts, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps';
 import { app } from './host/app-instance';
-import { shouldShowMap, type ToolPayload } from './shared/payload';
-import { nonEmptyArguments, readToolInput, setLastToolArguments } from './host/tool-context';
+import { nonEmptyArguments, setLastToolArguments } from './host/tool-context';
+import { resolveToolInput } from './host/map-meta';
 import { setHostTheme } from './map/theme';
 import { noteHostDisplayMode } from './host/display-mode';
 import { refreshMapRail } from './rail/map-rail';
 import {
-  collapseView,
   handleToolCancelled,
   handleToolInput,
-  renderInto,
+  handleToolResult,
   setStatus,
   teardownView,
 } from './render-host';
-import { restoreCoords } from './host/restore-coords';
 
 /** Applies host theme/style tokens to the document so the UI matches the conversation's look. */
 function applyHostTheme(context: McpUiHostContext | undefined): void {
@@ -41,20 +39,15 @@ app.ontoolinput = (params) => {
 };
 
 app.ontoolresult = (params) => {
-  // The server echoes the call's arguments here. Some hosts never send the tool-input
-  // notification, and without arguments re-calls go out empty and no search area is drawn.
-  const echoed = readToolInput(params._meta);
+  // The server echoes the call's arguments here (structuredContent, else _meta). Some hosts never
+  // send the tool-input notification, and without arguments re-calls go out empty and no search
+  // area is drawn.
+  const echoed = resolveToolInput(params.structuredContent, params._meta);
   if (echoed) setLastToolArguments(echoed);
 
   // All tools reference the same resource, so the template appears even for intermediate lookups.
-  // Check the display flag the server sent and skip drawing the map when it is off.
-  if (!shouldShowMap(params._meta)) {
-    collapseView();
-    return;
-  }
-  // Coordinate arrays leave the body for _meta to lighten the conversation. Restore before drawing.
-  const payload = params.structuredContent as ToolPayload | undefined;
-  void renderInto(restoreCoords(payload, params._meta), params._meta);
+  // Map data comes from structuredContent, else _meta (some hosts drop _meta).
+  void handleToolResult(params);
 };
 
 app.onhostcontextchanged = (context) => applyHostTheme(context);

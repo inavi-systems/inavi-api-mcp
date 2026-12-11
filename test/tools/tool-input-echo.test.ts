@@ -4,13 +4,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { toolResult } from '@/tools/common/tool-result';
 
 /**
- * Map tools echo their validated arguments in `_meta.toolInput`.
+ * Map tools echo their validated arguments as `toolInput` in the result.
  *
  * The template re-calls tools with the original arguments (area re-search, language, paging,
  * route options) and draws the search radius or box from them. Some hosts do not deliver the
  * tool-input notification, so without the echo the re-call went out with no `query` and the
- * radius circle was never drawn. `_meta` reaches only the template, so the model's view of the
- * result does not change.
+ * radius circle was never drawn. Some hosts also drop `_meta`, so `structuredContent` carries
+ * the same arguments; the text content the model reads never does.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -58,7 +58,7 @@ function callerFor(register: (server: McpServer) => void): Handler {
 const EMPTY_SEARCH = { header: { isSuccessful: true }, search: { totalcount: 0, poi: [] } };
 const EMPTY_ROUTE = { header: { isSuccessful: true }, route: { data: { paths: [] } } };
 
-describe('tool input echo in _meta.toolInput', () => {
+describe('tool input echo in toolInput', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.searchPlaces.mockResolvedValue(EMPTY_SEARCH);
@@ -124,13 +124,15 @@ describe('tool input echo in _meta.toolInput', () => {
     });
   });
 
-  it('keeps the echo out of what the model reads', async () => {
+  it('keeps the echo out of the text content, and copies it into structured content', async () => {
     const call = callerFor(registerSearchPlacesTool);
 
     const result = await call({ query: '판교역' });
 
     expect(result.content[0]?.text).not.toContain('toolInput');
-    expect(JSON.stringify(result.structuredContent)).not.toContain('toolInput');
+    expect((result.structuredContent as Record<string, unknown>).toolInput).toEqual(
+      result._meta?.toolInput,
+    );
   });
 });
 
@@ -142,5 +144,6 @@ describe('toolResult', () => {
     });
 
     expect(result._meta).not.toHaveProperty('toolInput');
+    expect(result.structuredContent).not.toHaveProperty('toolInput');
   });
 });

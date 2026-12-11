@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PAYLOAD_KINDS } from '@/tools/common/envelope';
 
 /**
  * Header common to every iNavi response.
@@ -25,14 +26,66 @@ export const inaviHeaderSchema = z
  * valid responses into errors. Validation only checks pass/fail and does not replace
  * `structuredContent`, so fields not in the declaration still go out unchanged.
  */
-export function dataEnvelopeOutputSchema(
-  dataSchema: z.ZodTypeAny,
-  description: string,
-): { header: typeof inaviHeaderSchema; data: z.ZodTypeAny } {
+export function dataEnvelopeOutputSchema(dataSchema: z.ZodTypeAny, description: string) {
   return {
     header: inaviHeaderSchema,
     data: dataSchema.describe(description),
+    ...mapViewOutputSchema(),
   };
+}
+
+/**
+ * Map view hints copied into `structuredContent` (see `toolResult`).
+ *
+ * The envelope is closed (`additionalProperties: false`) and hosts validate `structuredContent`
+ * against it, so these keys must be declared. Optional, so a bare `{ header, data }` still passes.
+ * Built per call: sharing zod instances across schemas would emit `$ref`.
+ */
+function mapViewOutputSchema() {
+  return {
+    kind: z
+      .enum(PAYLOAD_KINDS)
+      .optional()
+      .describe('Map view only: which renderer draws this result. Ignore in answers.'),
+    showMap: z
+      .boolean()
+      .optional()
+      .describe('Map view only: whether the map is shown. Ignore in answers.'),
+    encodedRoute: z
+      .object({
+        line: z.string().describe('Encoded polyline, precision 6'),
+        parts: z.array(z.number().int()).describe('Per path: newPoints * 2 + sharesJunction'),
+      })
+      .optional()
+      .describe('Map view only: data.paths[] coords, encoded. Ignore in answers.'),
+    encodedPolygons: z
+      .array(z.string())
+      .optional()
+      .describe('Map view only: boundary polygons, encoded. Ignore in answers.'),
+    places: z
+      .object({
+        start: placeOutput(),
+        end: placeOutput(),
+        vias: placeListOutput(),
+        points: placeListOutput(),
+        origins: placeListOutput(),
+        destinations: placeListOutput(),
+      })
+      .optional()
+      .describe('Map view only: pin labels taken from the tool input. Ignore in answers.'),
+    toolInput: anyObject(
+      'Map view only: the arguments this result was produced with. Ignore in answers.',
+    ).optional(),
+  };
+}
+
+/** One labelled pin. Open, like body objects: it echoes model input and must never fail. */
+function placeOutput() {
+  return openObject({ name: z.string().optional() }).optional();
+}
+
+function placeListOutput() {
+  return z.array(openObject({ name: z.string().optional() }).nullable()).optional();
 }
 
 /** Concisely declares a field whose value may be absent. */

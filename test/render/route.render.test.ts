@@ -151,8 +151,7 @@ describe('renderRoute (based on a real iNavi route response)', () => {
  *
  * The route APIs return only coordinates, so info windows had nothing else to show: for a route
  * between two named places, clicking a pin showed `127.11, 37.39`. The model writes the names into
- * the tool input and they arrive in
- * `_meta.places`.
+ * the tool input and they arrive as `places`.
  */
 describe('place info for route slots', () => {
   const WAYPOINTS = {

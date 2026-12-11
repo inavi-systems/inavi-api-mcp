@@ -171,7 +171,7 @@ describe('renderMatrix (based on a real RDM response)', () => {
 
 /**
  * **Which place** each point is. Both responses give only coordinates, so what the model wrote in
- * the tool input arrives as `_meta.places`. Without it, slot numbers and coordinates are shown
+ * the tool input arrives as `places`. Without it, slot numbers and coordinates are shown
  * as before.
  */
 describe('place info for optimal order and distance matrix', () => {

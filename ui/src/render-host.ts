@@ -5,12 +5,17 @@ import {
   isCarRoute,
   readWaypointPlaces,
   searchToolOf,
+  shouldShowMap,
   type PayloadKind,
   type SearchTool,
   type ToolPayload,
   type WaypointPlaces,
 } from './shared/payload';
 import { requireElement, escapeHtml } from './shared/dom';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { readToolBody } from './host/tool-result';
+import { resolveMapMeta } from './host/map-meta';
+import { restoreCoords } from './host/restore-coords';
 import {
   countSearchResults,
   renderSearch,
@@ -136,7 +141,7 @@ const RENDERERS: Record<PayloadKind, Renderer> = {
   route: (inavi, map, payload) =>
     renderRoute(inavi, map, payload, {
       vias: getRequestedVias(),
-      // Which place each point is. Not in the response; comes from the tool input via `_meta`.
+      // Which place each point is. Not in the response; comes from the tool input as `places`.
       places: lastRender?.options.places,
     }),
   boundary: renderBoundary,
@@ -155,7 +160,7 @@ const STAT_LIST_KINDS = new Set<PayloadKind>(['route', 'reverse', 'matrix']);
 interface RenderOptions {
   /**
    * Which renderer to draw with. With the unified envelope every body's top-level key is `data`,
-   * so the response alone cannot tell. Host-provided results use `_meta.kind`;
+   * so the response alone cannot tell. Host-provided results carry `kind` (`resolveMapMeta`);
    * results the template fetched itself are given directly by the caller.
    */
   kind?: PayloadKind;
@@ -176,15 +181,15 @@ interface RenderOptions {
    * Nearby category search requires an area so it cannot change, and has no language input: paging
    * only.
    *
-   * Results the template ran itself lack `_meta`, so the caller passes it directly.
+   * Results the template ran itself carry no `kind` here, so the caller passes it directly.
    */
   searchTool?: SearchTool;
   /**
    * Whether the result came from a **car route**. Kept apart since options differ from walking
    * (car: search criteria and vehicle type; walking: `mode` and `option`).
    *
-   * `kind` sends both to one renderer (`route`), so this reads the original value the server
-   * wrote in `_meta.kind` (`isCarRoute`).
+   * `kind` sends both to one renderer (`route`), so this reads the original `kind` the server
+   * sent (`isCarRoute`).
    */
   carRoute?: boolean;
   /**
@@ -232,6 +237,24 @@ export async function renderInto(
   });
 }
 
+/**
+ * Handles a tool result the host pushed (initial render or remount).
+ *
+ * Map data is read from `structuredContent` first, then `_meta` (`resolveMapMeta`); the body
+ * falls back to the text content (`readToolBody`). A `showMap: false` result collapses the view.
+ */
+export async function handleToolResult(result: CallToolResult): Promise<void> {
+  const payload = readToolBody(result) as ToolPayload | undefined;
+  const meta = resolveMapMeta(payload, result._meta);
+
+  if (!shouldShowMap(meta)) {
+    collapseView();
+    return;
+  }
+  // Coordinates are split out of the body; put them back before drawing.
+  await renderInto(restoreCoords(payload, meta), meta);
+}
+
 async function renderResult(payload: ToolPayload | undefined, options: RenderOptions = {}) {
   const kind = options.kind;
 
@@ -240,7 +263,7 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     return;
   }
   if (!kind) {
-    // `_meta.kind` is missing or an unknown kind.
+    // `kind` is missing from the result, or unknown.
     setStatus('이 결과는 지도로 표시할 수 없습니다.', 'empty');
     return;
   }
@@ -564,7 +587,7 @@ function openList(): void {
  *
  * Area re-search **re-calls `search_places` with the same conditions and only the area changed**
  * (`searchInBounds` in queries.ts). So the only criterion is **whether the current results came
- * from that tool**, judged by the value the server wrote in `_meta.kind` (`searchToolOf`).
+ * from that tool**, judged by the `kind` the server sent (`searchToolOf`).
  *
  * Deciding by renderer kind would open it for nearby category search; deciding by whether the
  * tool arguments have `query` would open `get_admin_boundary` (both actually misfired). Field names

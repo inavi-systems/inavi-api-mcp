@@ -50,8 +50,8 @@ function buildSummary(groupCount: number, drawnCount: number, polygonCount: numb
   if (drawnCount > 0) {
     return `행정구역 ${drawnCount}곳 · 폴리곤 ${polygonCount}개`;
   }
-  // Distinguish boundaries that arrived with empty coordinates. That happens when the host filters
-  // `_meta`.
+  // Distinguish boundaries that arrived with empty coordinates: neither the encoded copy in
+  // `structuredContent` nor `_meta` reached the template.
   return groupCount > 0 ? '경계를 그릴 좌표가 없습니다.' : '표시할 행정구역 경계가 없습니다.';
 }
 

@@ -77,7 +77,7 @@ export function registerFindRouteTool(server: McpServer): void {
       const envelope = dropIsHighWay(mergeRouteTimes(toDataEnvelope(raw, 'unwrap')));
 
       // Coordinate arrays are removed from the response by default and sent only to the template
-      // via _meta (split-coords.ts).
+      // (split-coords.ts).
       const { body, coords } = includeCoords
         ? { body: envelope, coords: undefined }
         : splitPathCoords(envelope);

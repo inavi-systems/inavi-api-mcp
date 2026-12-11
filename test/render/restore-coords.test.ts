@@ -28,7 +28,7 @@ function stripCoords(payload: ToolPayload): { body: ToolPayload; coords: RouteCo
 }
 
 describe('restoreCoords', () => {
-  it('restores coordinates from _meta into the body', () => {
+  it('restores coordinates from the map data into the body', () => {
     const { body, coords } = stripCoords(fixture());
 
     const restored = restoreCoords(body, { showMap: true, routeCoords: coords });
@@ -60,7 +60,7 @@ describe('restoreCoords', () => {
     expect(restored?.data?.paths).toEqual(fixture().data?.paths);
   });
 
-  it('leaves the body as-is when _meta has no coordinates', () => {
+  it('leaves the body as-is when the map data has no coordinates', () => {
     const { body } = stripCoords(fixture());
 
     expect(restoreCoords(body, { showMap: true })).toBe(body);
@@ -99,7 +99,7 @@ function stripPolygons(payload: ToolPayload): { body: ToolPayload; coords: Route
 }
 
 describe('restoreCoords — spatial search polygons', () => {
-  it('restores polygon coordinates from _meta into the body', () => {
+  it('restores polygon coordinates from the map data into the body', () => {
     const { body, coords } = stripPolygons(polygonFixturePayload());
 
     expect(polygonLists(body)[0]?.polygon).toBeUndefined();

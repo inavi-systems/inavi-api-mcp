@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * Where the template gets the arguments of the call it shows.
  *
  * Some hosts deliver only the tool result, without the tool-input notification. The server
- * echoes the arguments in the result's `_meta.toolInput`, and the template must take them from
- * there, or re-search and language change re-call with no `query` and no search circle is drawn.
+ * echoes the arguments as `toolInput` in the result (`structuredContent` and `_meta`), and the
+ * template must take them from there, or re-search and language change re-call with no `query`
+ * and no search circle is drawn.
  */
 
 type Handlers = {
@@ -27,6 +28,7 @@ vi.mock('../../ui/src/render-host', () => ({
   collapseView: vi.fn(),
   handleToolCancelled: vi.fn(),
   handleToolInput: vi.fn(),
+  handleToolResult: vi.fn(() => Promise.resolve()),
   renderInto: vi.fn(() => Promise.resolve()),
   setStatus: vi.fn(),
   teardownView: vi.fn(),
@@ -88,6 +90,56 @@ describe('tool arguments without the tool-input notification', () => {
     deliverResult({});
 
     expect(getSearchArguments().query).toBe('판교역');
+  });
+  it('takes the arguments from structuredContent when the host drops _meta', () => {
+    fake.app.ontoolresult?.({
+      structuredContent: {
+        header: { isSuccessful: true },
+        data: {},
+        kind: 'nearby',
+        showMap: true,
+        toolInput: NEARBY_INPUT,
+      },
+    });
+
+    // Re-search and paging read these; the circle is drawn from them.
+    expect(getSearchArguments()).toMatchObject(NEARBY_INPUT);
+    expect(toSearchArea(getSearchArguments())).toEqual({
+      kind: 'circle',
+      center: [127.1, 37.4],
+      radiusKm: 0.5,
+    });
+  });
+
+  it('prefers structuredContent over _meta when both carry arguments', () => {
+    fake.app.ontoolresult?.({
+      structuredContent: { header: { isSuccessful: true }, data: {}, toolInput: { query: 'new' } },
+      _meta: { kind: 'search', showMap: true, toolInput: { query: 'old' } },
+    });
+
+    expect(getSearchArguments().query).toBe('new');
+  });
+
+  it('falls back to _meta when structuredContent carries empty arguments', () => {
+    fake.app.ontoolresult?.({
+      structuredContent: { header: { isSuccessful: true }, data: {}, toolInput: {} },
+      _meta: { kind: 'search', showMap: true, toolInput: { query: 'meta' } },
+    });
+
+    expect(getSearchArguments().query).toBe('meta');
+  });
+
+  it('lets the result arguments replace the earlier notification', () => {
+    fake.app.ontoolinput?.({ arguments: { query: 'notified' } });
+    fake.app.ontoolresult?.({
+      structuredContent: {
+        header: { isSuccessful: true },
+        data: {},
+        toolInput: { query: 'echoed' },
+      },
+    });
+
+    expect(getSearchArguments().query).toBe('echoed');
   });
 });
 

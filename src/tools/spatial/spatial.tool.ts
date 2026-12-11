@@ -20,8 +20,9 @@ const inputSchema = {
     .min(1)
     .describe(
       'District code, or the FULL district name. ' +
-        'A code is safest and can come straight from reverse_geocode — legal_address.admcode or ' +
-        'adm_address.admcode. ' +
+        'A code is safest: copy admcode from a search_places, geocode_address or reverse_geocode ' +
+        'result (reverse_geocode: legal_address.admcode or adm_address.admcode). ' +
+        'Never type a code or name from memory — districts get renamed and recoded. ' +
         'NAME RULES: spell it out from the province down, and keep the district ' +
         'when the city has one. ' +
         '"경기도 성남시 분당구" works; "성남시 분당구" and "경기도 성남시" both fail with ' +
@@ -84,6 +85,8 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
         'services. Returns the outline of a province, city, district, neighbourhood or village ' +
         'and draws it as a polygon. ' +
         'USAGE: only when the user asks for the BOUNDARY itself. ' +
+        'INPUT: pass the admcode from an earlier search or geocoding result; do not guess ' +
+        'district names or codes, which can change. If you have none, look the place up first. ' +
         'ALTERNATIVES: to learn which district a coordinate is in, reverse_geocode is enough and ' +
         'far cheaper — it already carries the district codes and names at every level. ' +
         'IMPORTANT: never call it automatically on a map click or as an intermediate lookup.',
@@ -97,7 +100,7 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
       const envelope = toDataEnvelope(raw, 'rename');
 
       // Boundaries have hundreds of coordinates even for one neighborhood. By default they are
-      // removed from the response and sent only to the template via _meta.
+      // removed from the response and sent only to the template (split-coords.ts).
       const { body, coords } = includeCoords
         ? { body: envelope, coords: undefined }
         : splitPolygonCoords(envelope);

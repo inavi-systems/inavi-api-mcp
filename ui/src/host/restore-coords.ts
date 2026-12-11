@@ -1,11 +1,11 @@
 import type { RouteCoord, ToolPayload } from '../shared/payload';
 
 /**
- * Restores coordinates the server sent separately in `_meta` into the body.
+ * Restores coordinates the server sent separately into the body.
  *
- * Coordinate arrays weigh heavily on the conversation, so by default they leave the body. They come
- * in `_meta`, which reaches only the template, not the model (measured up to 7,357 coordinates).
- * The server-side counterpart is `src/tools/common/split-coords.ts`.
+ * Coordinate arrays weigh heavily on the conversation, so by default they leave the body. `meta`
+ * is the result `_meta`, or the map data `resolveMapMeta` built from `structuredContent` (same
+ * shape). The server-side counterpart is `src/tools/common/split-coords.ts`.
  *
  * Placement is by **order**. The server sends them in the same order and length.
  *

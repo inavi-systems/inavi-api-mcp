@@ -54,7 +54,7 @@ export function registerMapUiResource(server: McpServer): void {
     {
       description:
         'Interactive map template that renders INAVI Maps API tool results. ' +
-        'The display mode follows _meta.kind in the response.',
+        'The display mode follows kind in the result (structuredContent, else _meta).',
       mimeType: RESOURCE_MIME_TYPE,
       _meta: UI_META,
     },

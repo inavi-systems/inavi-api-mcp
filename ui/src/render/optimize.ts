@@ -14,7 +14,7 @@ import type { RenderResult } from './result';
 export interface OptimizeRenderOptions {
   /**
    * **Which places** the stops are. The response gives only coordinates and order, so what the
-   * model wrote in the tool input comes via `_meta.places.points`, lined up by the server **in
+   * model wrote in the tool input comes as `places.points`, lined up by the server **in
    * response order**.
    */
   places?: WaypointPlaces;

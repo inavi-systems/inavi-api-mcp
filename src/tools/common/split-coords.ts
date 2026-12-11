@@ -5,11 +5,11 @@
  * administrative polygon brings 392 for a single neighborhood. The model rarely needs those
  * values; distance, duration, tolls and per-segment traffic are enough to compose an answer.
  *
- * So coordinates go **only to the template, bypassing the model.** It was verified in Claude
- * Desktop that a tool response's `_meta` reaches only the template and not the model context
- * (up to 7,357 coordinates).
+ * So coordinates stay out of the text the model reads and go to the template only: raw in
+ * `_meta`, and encoded in `structuredContent` for hosts that drop `_meta` (`tool-result.ts`).
  *
- * It only moves the coordinate arrays whole into `_meta`; the `includeCoords` input reverts it.
+ * It only moves the coordinate arrays whole, never trims them; the `includeCoords` input reverts
+ * it.
  *
  * **These two are the only things trimmed.** For list responses, the caller can set the amount
  * with `reqcount` and `startposition`, so the server does not trim them in advance.

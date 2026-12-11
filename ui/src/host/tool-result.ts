@@ -4,7 +4,8 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
  * Pulls the body out of a server tool result.
  *
  * `structuredContent` is canonical, but some hosts may filter it, so if absent we try parsing
- * the first text block of `content` as JSON. Tools put the same value in both.
+ * the first text block of `content` as JSON. Tools put the body in both (`structuredContent`
+ * adds map data on top).
  */
 export function readToolBody(result: CallToolResult): unknown {
   if (result.structuredContent !== undefined) return result.structuredContent;

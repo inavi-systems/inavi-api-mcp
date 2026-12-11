@@ -8,8 +8,8 @@ import { z } from 'zod';
  * several maps.
  *
  * So the default is **hidden**, and the model turns it on only for the final result shown to the
- * user. The value is passed as `_meta.showMap` in the tool response and read by the template
- * (ui/src/shared/payload.ts).
+ * user. The value is passed as `showMap` in the tool result (`structuredContent` and `_meta`) and
+ * read by the template (ui/src/shared/payload.ts).
  */
 export const showMapInputSchema = {
   showMap: z

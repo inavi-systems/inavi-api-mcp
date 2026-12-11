@@ -15,12 +15,12 @@ import {
  * The route APIs take and return coordinates only, so the map's origin and destination pin info
  * windows showed nothing but coordinates. The model already knows the names
  * (it called unified search first to get the coordinates), so it copies them over and they are
- * sent via `_meta`.
+ * sent as `places`.
  *
  * Three things are guarded here.
  * 1. Place info **does not leak to the iNavi API** (only coordinates are sent)
  * 2. The schemas of the three slots are **each inlined** (a `$ref` makes the slot vanish)
- * 3. With nothing received, `_meta.places` is **not created**
+ * 3. With nothing received, `places` is **not created**
  */
 
 const mocks = vi.hoisted(() => ({

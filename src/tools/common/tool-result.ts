@@ -1,16 +1,21 @@
 import type { DataEnvelope, PayloadKind } from '@/tools/common/envelope';
+import { encodePolygons, encodeRouteSegments } from '@/tools/common/polyline';
 import type { Coord } from '@/tools/common/split-coords';
 import type { WaypointPlaces } from '@/tools/common/schema/waypoint-place.input.schema';
 
 /**
  * Assembles a tool response.
  *
- * `content` (string) and `structuredContent` (object) hold **the same thing**. When
- * `outputSchema` is present, SDK v1 requires `structuredContent`; validation only checks
- * pass/fail, so the original goes out unchanged.
+ * `content` (string) holds the body as compact JSON. `structuredContent` (object) holds the same
+ * body plus map data. When `outputSchema` is present, SDK v1 requires `structuredContent`;
+ * validation only checks pass/fail, so the original goes out unchanged.
  *
- * `_meta` **reaches only the template, not the model context** (measured in Claude Desktop, up
- * to 7,357 coordinates). This cuts conversation load while keeping map quality intact.
+ * `_meta` reaches the template but not the model context, so the map keeps full detail without
+ * weighing on the conversation. Some hosts drop `_meta` from the result they hand to the view,
+ * so everything the view reads from `_meta` is also put in `structuredContent` (declared in
+ * `dataEnvelopeOutputSchema`): `kind`, `showMap`, `places`, `toolInput`, and the split
+ * coordinates as encoded polylines (`polyline.ts`). `_meta` keeps the raw arrays as before.
+ * `content` stays the plain body: the model does not need any of this.
  */
 export interface ToolResultOptions {
   /** What the template should draw. Needed since normalization makes every top-level key `data`. */
@@ -30,7 +35,8 @@ export interface ToolResultOptions {
    */
   places?: WaypointPlaces;
   /**
-   * The validated arguments of this call (schema defaults applied). Sent as `_meta.toolInput`.
+   * The validated arguments of this call (schema defaults applied). Sent as `toolInput` in both
+   * `structuredContent` and `_meta`.
    *
    * The template re-calls tools with these (area re-search, language, paging, route options) and
    * draws the search radius or box from them. The tool-input notification is not delivered the
@@ -43,8 +49,18 @@ export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
   const { kind, showMap, routeCoords, polygonCoords, places, input } = options;
 
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(body, null, 2) }],
-    structuredContent: body,
+    // Compact JSON: indentation roughly triples the text the model has to read.
+    content: [{ type: 'text' as const, text: JSON.stringify(body) }],
+    structuredContent: {
+      ...body,
+      kind,
+      showMap,
+      // The same map data as _meta, compressed, for hosts that drop _meta. Never in `content`.
+      ...(routeCoords ? { encodedRoute: encodeRouteSegments(routeCoords) } : {}),
+      ...(polygonCoords ? { encodedPolygons: encodePolygons(polygonCoords) } : {}),
+      ...(places ? { places } : {}),
+      ...(input ? { toolInput: input } : {}),
+    },
     _meta: {
       kind,
       showMap,

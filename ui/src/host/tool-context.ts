@@ -9,10 +9,12 @@ import { toNumber } from '../shared/payload';
  * the request side. Two sources, both kept in main.ts:
  *
  * - `ui/notifications/tool-input` (`app.ontoolinput`), sent before the tool result.
- * - `_meta.toolInput` of the tool result, which the server echoes (`readToolInput`).
+ * - `toolInput` of the tool result, which the server echoes in `structuredContent` and `_meta`
+ *   (`resolveToolInput` reads the former first).
  *
  * Not every host delivers the notification, or delivers it before the result, so the echo in the
- * result is the one that always arrives.
+ * result is the one that always arrives. It replaces the notification's arguments; an empty or
+ * missing echo never erases them.
  */
 export interface SearchArguments {
   query?: string;
@@ -82,8 +84,9 @@ export function noteTemplateSearch(args: SearchArguments): void {
 }
 
 /**
- * Arguments the server echoed in the tool result's `_meta.toolInput`. Undefined when absent or
- * empty, so a missing value never erases arguments that came from the notification.
+ * Arguments the server echoed as `toolInput` in a tool result (`_meta` or `structuredContent`;
+ * see `resolveToolInput`). Undefined when absent or empty, so a missing value never erases
+ * arguments that came from the notification.
  */
 export function readToolInput(
   meta: Record<string, unknown> | undefined,
