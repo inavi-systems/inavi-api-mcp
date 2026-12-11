@@ -27,6 +27,7 @@ vi.mock('../../ui/src/render-host', () => ({
   collapseView: vi.fn(),
   handleToolCancelled: vi.fn(),
   handleToolInput: vi.fn(),
+  handleToolResult: vi.fn(() => Promise.resolve()),
   renderInto: vi.fn(() => Promise.resolve()),
   setStatus: vi.fn(),
   teardownView: vi.fn(),

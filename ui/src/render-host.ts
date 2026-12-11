@@ -5,12 +5,17 @@ import {
   isCarRoute,
   readWaypointPlaces,
   searchToolOf,
+  shouldShowMap,
   type PayloadKind,
   type SearchTool,
   type ToolPayload,
   type WaypointPlaces,
 } from './shared/payload';
 import { requireElement, escapeHtml } from './shared/dom';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { readToolBody } from './host/tool-result';
+import { resolveMapMeta } from './host/map-meta';
+import { restoreCoords } from './host/restore-coords';
 import {
   countSearchResults,
   renderSearch,
@@ -230,6 +235,24 @@ export async function renderInto(
     carRoute: isCarRoute(meta),
     places: readWaypointPlaces(meta),
   });
+}
+
+/**
+ * Handles a tool result the host pushed (initial render or remount).
+ *
+ * Map data is read from `structuredContent` first, then `_meta` (`resolveMapMeta`); the body
+ * falls back to the text content (`readToolBody`). A `showMap: false` result collapses the view.
+ */
+export async function handleToolResult(result: CallToolResult): Promise<void> {
+  const payload = readToolBody(result) as ToolPayload | undefined;
+  const meta = resolveMapMeta(payload, result._meta);
+
+  if (!shouldShowMap(meta)) {
+    collapseView();
+    return;
+  }
+  // Coordinates are split out of the body; put them back before drawing.
+  await renderInto(restoreCoords(payload, meta), meta);
 }
 
 async function renderResult(payload: ToolPayload | undefined, options: RenderOptions = {}) {

@@ -11,7 +11,14 @@
  * The view decodes with `ui/src/shared/polyline.ts`. Keep the two in step.
  */
 
-import type { Coord } from '@/tools/common/split-coords';
+/**
+ * Structurally the same as `Coord` in `split-coords.ts`. Declared here so the file has no
+ * imports and view tests (which have no `@/` alias) can use the encoder too.
+ */
+interface Coord {
+  x: number;
+  y: number;
+}
 
 export const POLYLINE_PRECISION = 6;
 
