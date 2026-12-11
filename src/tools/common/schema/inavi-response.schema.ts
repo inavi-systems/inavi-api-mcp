@@ -51,7 +51,38 @@ function mapViewOutputSchema() {
       .boolean()
       .optional()
       .describe('Map view only: whether the map is shown. Ignore in answers.'),
+    encodedRoute: z
+      .object({
+        line: z.string().describe('Encoded polyline, precision 6'),
+        parts: z.array(z.number().int()).describe('Per path: newPoints * 2 + sharesJunction'),
+      })
+      .optional()
+      .describe('Map view only: data.paths[] coords, encoded. Ignore in answers.'),
+    encodedPolygons: z
+      .array(z.string())
+      .optional()
+      .describe('Map view only: boundary polygons, encoded. Ignore in answers.'),
+    places: z
+      .object({
+        start: placeOutput(),
+        end: placeOutput(),
+        vias: placeListOutput(),
+        points: placeListOutput(),
+        origins: placeListOutput(),
+        destinations: placeListOutput(),
+      })
+      .optional()
+      .describe('Map view only: pin labels taken from the tool input. Ignore in answers.'),
   };
+}
+
+/** One labelled pin. Open, like body objects: it echoes model input and must never fail. */
+function placeOutput() {
+  return openObject({ name: z.string().optional() }).optional();
+}
+
+function placeListOutput() {
+  return z.array(openObject({ name: z.string().optional() }).nullable()).optional();
 }
 
 /** Concisely declares a field whose value may be absent. */

@@ -1,4 +1,5 @@
 import type { DataEnvelope, PayloadKind } from '@/tools/common/envelope';
+import { encodePolygons, encodeRouteSegments } from '@/tools/common/polyline';
 import type { Coord } from '@/tools/common/split-coords';
 import type { WaypointPlaces } from '@/tools/common/schema/waypoint-place.input.schema';
 
@@ -12,9 +13,11 @@ import type { WaypointPlaces } from '@/tools/common/schema/waypoint-place.input.
  * `_meta` **reaches only the template, not the model context** (measured in Claude Desktop, up
  * to 7,357 coordinates). This cuts conversation load while keeping map quality intact.
  *
- * Some hosts drop `_meta` from the result they hand to the view, so the small `kind` and
- * `showMap` hints are also copied into `structuredContent` (declared in
- * `dataEnvelopeOutputSchema`). `content` stays the plain body: the model does not need them.
+ * Some hosts drop `_meta` from the result they hand to the view, so everything the view reads
+ * from `_meta` is also put in `structuredContent` (declared in `dataEnvelopeOutputSchema`):
+ * `kind`, `showMap`, `places`, and the split coordinates as encoded polylines (`polyline.ts`).
+ * `_meta` keeps the raw arrays as before. `content` stays the plain body: the model does not
+ * need any of this.
  */
 export interface ToolResultOptions {
   /** What the template should draw. Needed since normalization makes every top-level key `data`. */
@@ -49,7 +52,15 @@ export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
   return {
     // Compact JSON: indentation roughly triples the text the model has to read.
     content: [{ type: 'text' as const, text: JSON.stringify(body) }],
-    structuredContent: { ...body, kind, showMap },
+    structuredContent: {
+      ...body,
+      kind,
+      showMap,
+      // The same map data as _meta, compressed, for hosts that drop _meta. Never in `content`.
+      ...(routeCoords ? { encodedRoute: encodeRouteSegments(routeCoords) } : {}),
+      ...(polygonCoords ? { encodedPolygons: encodePolygons(polygonCoords) } : {}),
+      ...(places ? { places } : {}),
+    },
     _meta: {
       kind,
       showMap,
