@@ -43,7 +43,8 @@ export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
   const { kind, showMap, routeCoords, polygonCoords, places, input } = options;
 
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(body, null, 2) }],
+    // Compact JSON: indentation roughly triples the text the model has to read.
+    content: [{ type: 'text' as const, text: JSON.stringify(body) }],
     structuredContent: body,
     _meta: {
       kind,
