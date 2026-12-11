@@ -173,7 +173,7 @@ function toToolArguments(args: SearchArguments): Record<string, unknown> {
  * Same idea as search's `runSearch`: inherit the original call's arguments and swap **just one
  * option**. Start, end and waypoints stay; changing those is a new question for "to conversation".
  *
- * **`_meta.places` (which place each point is) comes back, because it rides in the arguments**:
+ * **`places` (which place each point is) comes back, because it rides in the arguments**:
  * the `startPlace`/`endPlace` the model originally sent are inside the arguments.
  */
 export async function runRoute(
@@ -192,14 +192,15 @@ export async function runRoute(
   const payload = assertSuccessful(readToolBody(result) as ToolPayload | undefined, SEARCH_AREA);
 
   /*
-   * **Restore the coordinates.** Route coordinates leave the body for `_meta.routeCoords` to
-   * lighten the conversation (`split-coords.ts`). `main.ts` restores them for model-called results,
-   * but template-called results skip that path, so without this **"no route coordinates" shows.**
+   * **Restore the coordinates.** Route coordinates leave the body to lighten the conversation
+   * (`split-coords.ts`). Host-pushed results are restored in `handleToolResult`, but
+   * template-called results skip that path, so without this **"no route coordinates" shows.**
+   * Template calls read `_meta.routeCoords`, which hosts keep for them.
    */
   return restoreCoords(payload, result._meta) ?? payload;
 }
 
-/** Tools re-called with one option changed that do not move coordinates into `_meta`. */
+/** Tools re-called with one option changed that do not split coordinates out of the body. */
 export type OptionTool = 'find_entry_points' | 'get_distance_matrix';
 
 /**
@@ -207,8 +208,8 @@ export type OptionTool = 'find_entry_points' | 'get_distance_matrix';
  * with new `traffic`.**
  *
  * Same idea as route (`runRoute`): inherit the original arguments and swap one option. These tools
- * do not move coordinate arrays into `_meta`, so nothing to restore. Place names (`startPlace`...)
- * are inside the arguments and carry over as-is.
+ * do not split coordinate arrays out of the body, so nothing to restore. Place names
+ * (`startPlace`...) are inside the arguments and carry over as-is.
  */
 export async function runOptionTool(
   tool: OptionTool,

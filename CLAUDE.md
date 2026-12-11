@@ -31,6 +31,21 @@ file and commit messages (Conventional Commits). Korean input examples in tool d
 - Route times are ISO strings in Korea time. Never use local-time getters on `Date`.
 - The model reads tool descriptions, not output-schema field descriptions. Put meanings it must act
   on in the description.
+- A result carries the data in three places, because some hosts drop `_meta` from the result they
+  pass to the template (`tools/common/tool-result.ts`):
+  - `content`: the body only, as compact JSON. Never add map data; the model reads it.
+  - `structuredContent`: the body plus `kind`, `showMap`, `places`, `toolInput` and the split
+    coordinates as `encodedRoute` / `encodedPolygons` (encoded polyline, precision 6). Declare
+    every such key `optional` in `outputSchema` (hosts validate the closed envelope) and describe
+    it as map view only: some hosts show `structuredContent` to the model.
+  - `_meta`: the same keys with raw `routeCoords` / `polygonCoords`, kept as a fallback.
+- Coordinates leave the body unless `includeCoords` is true; then no copies are added.
+- The template takes each field from `structuredContent`, then `_meta` (`ui/src/host/map-meta.ts`),
+  and uses decoded coordinates only when their count matches the body. Result `toolInput` replaces
+  the tool-input notification's arguments; an empty or missing one never erases them.
+- `encodedRoute` is one line with shared junction points stored once, plus `parts` per path
+  (`newPoints * 2 + sharesJunction`); polygons arrive open. The codec exists twice
+  (`src/tools/common/polyline.ts`, `ui/src/shared/polyline.ts`): change both together.
 
 ## Template (ui/)
 

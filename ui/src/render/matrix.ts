@@ -8,7 +8,7 @@ import type { RenderResult } from './result';
 export interface MatrixRenderOptions {
   /**
    * **Which places** the points are. The response gives only coordinate strings, so what the model
-   * wrote in the tool input comes via `_meta.places`. Request order is `origins`/`destinations`
+   * wrote in the tool input comes as `places`. Request order is `origins`/`destinations`
    * order.
    */
   places?: WaypointPlaces;

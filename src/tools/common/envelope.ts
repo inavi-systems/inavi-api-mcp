@@ -23,7 +23,7 @@ import type { INaviResponseHeader } from '@/types/inavi-api.types';
 /** Shape of the original envelope. Fixed per tool. */
 export type EnvelopeShape = 'rename' | 'asIs' | 'unwrap' | 'wrap';
 
-/** What the template should draw (`_meta.kind`). Used because every top-level key is now `data`. */
+/** What the template should draw (`kind` in the result). Every top-level key is now `data`. */
 export const PAYLOAD_KINDS = [
   'search',
   'nearby',

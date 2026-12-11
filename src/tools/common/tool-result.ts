@@ -6,19 +6,16 @@ import type { WaypointPlaces } from '@/tools/common/schema/waypoint-place.input.
 /**
  * Assembles a tool response.
  *
- * `content` (string) and `structuredContent` (object) hold **the same thing**. When
- * `outputSchema` is present, SDK v1 requires `structuredContent`; validation only checks
- * pass/fail, so the original goes out unchanged.
+ * `content` (string) holds the body as compact JSON. `structuredContent` (object) holds the same
+ * body plus map data. When `outputSchema` is present, SDK v1 requires `structuredContent`;
+ * validation only checks pass/fail, so the original goes out unchanged.
  *
- * `_meta` **reaches only the template, not the model context** (measured in Claude Desktop, up
- * to 7,357 coordinates). This cuts conversation load while keeping map quality intact.
- *
- * Some hosts drop `_meta` from the result they hand to the view, so everything the view reads
- * from `_meta` is also put in `structuredContent` (declared in `dataEnvelopeOutputSchema`):
- * `kind`, `showMap`, `places`, `toolInput`, and the split coordinates as encoded polylines
- * (`polyline.ts`).
- * `_meta` keeps the raw arrays as before. `content` stays the plain body: the model does not
- * need any of this.
+ * `_meta` reaches the template but not the model context, so the map keeps full detail without
+ * weighing on the conversation. Some hosts drop `_meta` from the result they hand to the view,
+ * so everything the view reads from `_meta` is also put in `structuredContent` (declared in
+ * `dataEnvelopeOutputSchema`): `kind`, `showMap`, `places`, `toolInput`, and the split
+ * coordinates as encoded polylines (`polyline.ts`). `_meta` keeps the raw arrays as before.
+ * `content` stays the plain body: the model does not need any of this.
  */
 export interface ToolResultOptions {
   /** What the template should draw. Needed since normalization makes every top-level key `data`. */

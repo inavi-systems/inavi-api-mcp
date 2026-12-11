@@ -12,8 +12,8 @@ import { z } from 'zod';
  * after reopening the conversation or restarting the host, re-calling only the route lets the
  * model refill them from history.
  *
- * **Unrelated to the response**: received as input and sent only to the template via `_meta`.
- * The iNavi body is unchanged.
+ * **Unrelated to the response**: received as input and sent to the template as `places`
+ * (`structuredContent` and `_meta`). The iNavi body is unchanged.
  *
  * ⚠️ **Call it anew for each slot.** If the same zod instance is used in two slots, the
  * conversion expands only one and points to the rest with `$ref`; for clients that do not
@@ -47,7 +47,7 @@ export function waypointPlaceInput(role: string) {
     );
 }
 
-/** The place received per slot. Also the shape of `_meta.places` sent to the template. */
+/** The place received per slot. Also the shape of `places` sent to the template. */
 export interface WaypointPlace {
   name: string;
   roadAddress?: string;
@@ -57,7 +57,7 @@ export interface WaypointPlace {
 }
 
 /**
- * `_meta.places` sent to the template. Slot layout differs per tool, so the fields used differ.
+ * `places` sent to the template. Slot layout differs per tool, so the fields used differ.
  *
  * | Tool | Fields used |
  * |---|---|
@@ -79,7 +79,7 @@ export interface WaypointPlaces {
 }
 
 /**
- * Collects the received places into the shape carried in `_meta`. **`undefined` if there are
+ * Collects the received places into the `places` shape. **`undefined` if there are
  * none**: an empty object would make the template read it as "names exist".
  */
 export function collectWaypointPlaces(input: {

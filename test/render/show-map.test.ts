@@ -12,7 +12,7 @@ describe('shouldShowMap', () => {
     expect(shouldShowMap({ showMap: true })).toBe(true);
   });
 
-  it('keeps the default behavior (shown) when the host filters out _meta', () => {
+  it('keeps the default behavior (shown) when no showMap arrives in either channel', () => {
     expect(shouldShowMap(undefined)).toBe(true);
     expect(shouldShowMap({})).toBe(true);
   });

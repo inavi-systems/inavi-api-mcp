@@ -34,7 +34,7 @@ export interface RouteRenderOptions {
   vias?: LngLatLike[];
   /**
    * **Which place** each point is. The route API returns only coordinates, so the response lacks
-   * it. What the model wrote in the tool input comes via `_meta.places`. Without it, only
+   * it. What the model wrote in the tool input comes as `places`. Without it, only
    * coordinates show.
    */
   places?: WaypointPlaces;

@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * Where the template gets the arguments of the call it shows.
  *
  * Some hosts deliver only the tool result, without the tool-input notification. The server
- * echoes the arguments in the result's `_meta.toolInput`, and the template must take them from
- * there, or re-search and language change re-call with no `query` and no search circle is drawn.
+ * echoes the arguments as `toolInput` in the result (`structuredContent` and `_meta`), and the
+ * template must take them from there, or re-search and language change re-call with no `query`
+ * and no search circle is drawn.
  */
 
 type Handlers = {

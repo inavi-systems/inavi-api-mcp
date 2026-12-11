@@ -2,10 +2,10 @@
  * Minimal shape of tool responses.
  *
  * The server puts the whole body in a single `data` field. With all top-level keys now the same,
- * **the kind is determined by `_meta.kind`.**
+ * **the kind is determined by `kind` in the result** (`structuredContent`, else `_meta`).
  *
- * Coordinate arrays leave the body and arrive separately in `_meta`, so they are restored before
- * drawing (`restore-coords.ts`).
+ * Coordinate arrays leave the body and arrive separately, so they are restored before drawing
+ * (`map-meta.ts`, `restore-coords.ts`).
  */
 
 export interface SearchPoi {
@@ -148,7 +148,7 @@ export interface MatrixElement {
 /**
  * Body inside the envelope. Which keys are filled differs per tool.
  *
- * `_meta.kind` decides which keys to read. Only `adm` changes shape by kind:
+ * `kind` decides which keys to read. Only `adm` changes shape by kind:
  * an array for search and geocoding, a single object for reverse geocoding.
  */
 export interface ToolPayloadData {
@@ -208,7 +208,7 @@ export type PayloadKind =
   'search' | 'geocode' | 'reverse' | 'route' | 'boundary' | 'entry-points' | 'optimize' | 'matrix';
 
 /**
- * Maps the value the server put in `_meta.kind` to a renderer.
+ * Maps the `kind` the server sent to a renderer.
  *
  * Tools emit 10 `kind`s and there are eight renderers. Same-shaped kinds share one renderer:
  * nearby category search's 38 `poi[]` fields are identical to unified search, and
@@ -278,7 +278,7 @@ export function isCarRoute(meta: Record<string, unknown> | undefined): boolean {
  * **Which place** a route point is.
  *
  * The route API returns only coordinates, so the response cannot tell. The server passes what
- * the model wrote in the tool input via `_meta.places`.
+ * the model wrote in the tool input as `places`.
  * Without it, only the slot name and coordinates show: nothing is made up.
  */
 export interface WaypointPlace {
@@ -348,11 +348,11 @@ export function toNumber(value: string | number | undefined): number | undefined
 }
 
 /**
- * The server puts the display flag in the tool response's `_meta.showMap` (the tool input `showMap`
+ * The server puts the display flag in the tool result as `showMap` (the tool input `showMap`
  * as-is).
  *
- * Collapse only when explicitly `false`. If the key is missing, the host filtered out `_meta`, so
- * show it: better than leaving a blank screen.
+ * Collapse only when explicitly `false`. If the key is missing (neither `structuredContent` nor
+ * `_meta` carried it), show it: better than leaving a blank screen.
  */
 export function shouldShowMap(meta: Record<string, unknown> | undefined): boolean {
   return meta?.showMap !== false;

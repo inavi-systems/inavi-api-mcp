@@ -100,7 +100,7 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
       const envelope = toDataEnvelope(raw, 'rename');
 
       // Boundaries have hundreds of coordinates even for one neighborhood. By default they are
-      // removed from the response and sent only to the template via _meta.
+      // removed from the response and sent only to the template (split-coords.ts).
       const { body, coords } = includeCoords
         ? { body: envelope, coords: undefined }
         : splitPolygonCoords(envelope);

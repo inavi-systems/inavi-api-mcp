@@ -78,7 +78,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** The `_meta` the host passes along. Kind detection moved here. */
+/** Map data the host passes with the result (`kind`, `showMap`, ...), in the `_meta` shape. */
 export function meta(kind: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { kind, showMap: true, ...extra };
 }

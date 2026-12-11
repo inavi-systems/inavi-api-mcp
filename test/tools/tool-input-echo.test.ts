@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { toolResult } from '@/tools/common/tool-result';
 
 /**
- * Map tools echo their validated arguments in `_meta.toolInput`.
+ * Map tools echo their validated arguments as `toolInput` in the result.
  *
  * The template re-calls tools with the original arguments (area re-search, language, paging,
  * route options) and draws the search radius or box from them. Some hosts do not deliver the

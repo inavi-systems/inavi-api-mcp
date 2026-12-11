@@ -171,9 +171,9 @@ describe('the re-called arguments become the next baseline', () => {
  */
 describe('runRoute (re-run the route with changed options)', () => {
   it('restores the stripped coordinates', async () => {
-    // To lighten the conversation, route coordinates leave the body and arrive in
-    // `_meta.routeCoords`. main.ts puts them back for model-made calls, but the template's own
-    // calls skipped that path and showed **`경로 좌표가 없습니다`** (no route coordinates)
+    // To lighten the conversation, route coordinates leave the body. handleToolResult puts them
+    // back for host-pushed results, but the template's own calls skipped that path and showed
+    // **`경로 좌표가 없습니다`** (no route coordinates). Template calls read `_meta.routeCoords`.
     host.callServerTool.mockResolvedValueOnce({
       structuredContent: { header: { isSuccessful: true }, data: { paths: [{}] } },
       _meta: {
