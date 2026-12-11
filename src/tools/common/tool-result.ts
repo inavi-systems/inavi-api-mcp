@@ -11,6 +11,10 @@ import type { WaypointPlaces } from '@/tools/common/schema/waypoint-place.input.
  *
  * `_meta` **reaches only the template, not the model context** (measured in Claude Desktop, up
  * to 7,357 coordinates). This cuts conversation load while keeping map quality intact.
+ *
+ * Some hosts drop `_meta` from the result they hand to the view, so the small `kind` and
+ * `showMap` hints are also copied into `structuredContent` (declared in
+ * `dataEnvelopeOutputSchema`). `content` stays the plain body: the model does not need them.
  */
 export interface ToolResultOptions {
   /** What the template should draw. Needed since normalization makes every top-level key `data`. */
@@ -45,7 +49,7 @@ export function toolResult(body: DataEnvelope, options: ToolResultOptions) {
   return {
     // Compact JSON: indentation roughly triples the text the model has to read.
     content: [{ type: 'text' as const, text: JSON.stringify(body) }],
-    structuredContent: body,
+    structuredContent: { ...body, kind, showMap },
     _meta: {
       kind,
       showMap,

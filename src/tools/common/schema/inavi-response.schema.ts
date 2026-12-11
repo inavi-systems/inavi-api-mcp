@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PAYLOAD_KINDS } from '@/tools/common/envelope';
 
 /**
  * Header common to every iNavi response.
@@ -25,13 +26,31 @@ export const inaviHeaderSchema = z
  * valid responses into errors. Validation only checks pass/fail and does not replace
  * `structuredContent`, so fields not in the declaration still go out unchanged.
  */
-export function dataEnvelopeOutputSchema(
-  dataSchema: z.ZodTypeAny,
-  description: string,
-): { header: typeof inaviHeaderSchema; data: z.ZodTypeAny } {
+export function dataEnvelopeOutputSchema(dataSchema: z.ZodTypeAny, description: string) {
   return {
     header: inaviHeaderSchema,
     data: dataSchema.describe(description),
+    ...mapViewOutputSchema(),
+  };
+}
+
+/**
+ * Map view hints copied into `structuredContent` (see `toolResult`).
+ *
+ * The envelope is closed (`additionalProperties: false`) and hosts validate `structuredContent`
+ * against it, so these keys must be declared. Optional, so a bare `{ header, data }` still passes.
+ * Built per call: sharing zod instances across schemas would emit `$ref`.
+ */
+function mapViewOutputSchema() {
+  return {
+    kind: z
+      .enum(PAYLOAD_KINDS)
+      .optional()
+      .describe('Map view only: which renderer draws this result. Ignore in answers.'),
+    showMap: z
+      .boolean()
+      .optional()
+      .describe('Map view only: whether the map is shown. Ignore in answers.'),
   };
 }
 

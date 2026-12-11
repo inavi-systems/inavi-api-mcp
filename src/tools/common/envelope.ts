@@ -24,17 +24,20 @@ import type { INaviResponseHeader } from '@/types/inavi-api.types';
 export type EnvelopeShape = 'rename' | 'asIs' | 'unwrap' | 'wrap';
 
 /** What the template should draw (`_meta.kind`). Used because every top-level key is now `data`. */
-export type PayloadKind =
-  | 'search'
-  | 'nearby'
-  | 'geocode'
-  | 'reverse'
-  | 'entry-points'
-  | 'boundary'
-  | 'route'
-  | 'walking-route'
-  | 'optimize'
-  | 'matrix';
+export const PAYLOAD_KINDS = [
+  'search',
+  'nearby',
+  'geocode',
+  'reverse',
+  'entry-points',
+  'boundary',
+  'route',
+  'walking-route',
+  'optimize',
+  'matrix',
+] as const;
+
+export type PayloadKind = (typeof PAYLOAD_KINDS)[number];
 
 export interface DataEnvelope {
   header: INaviResponseHeader;
