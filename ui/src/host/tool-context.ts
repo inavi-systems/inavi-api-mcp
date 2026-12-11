@@ -82,8 +82,9 @@ export function noteTemplateSearch(args: SearchArguments): void {
 }
 
 /**
- * Arguments the server echoed in the tool result's `_meta.toolInput`. Undefined when absent or
- * empty, so a missing value never erases arguments that came from the notification.
+ * Arguments the server echoed as `toolInput` in a tool result (`_meta` or `structuredContent`;
+ * see `resolveToolInput`). Undefined when absent or empty, so a missing value never erases
+ * arguments that came from the notification.
  */
 export function readToolInput(
   meta: Record<string, unknown> | undefined,

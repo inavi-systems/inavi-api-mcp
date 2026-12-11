@@ -1,5 +1,6 @@
 import type { ToolPayload } from '../shared/payload';
 import { decodePolygons, decodeRouteSegments, type EncodedRoute } from '../shared/polyline';
+import { readToolInput } from './tool-context';
 
 /**
  * Builds the map data the renderers read, in the same shape as the result `_meta`.
@@ -11,6 +12,7 @@ import { decodePolygons, decodeRouteSegments, type EncodedRoute } from '../share
  * | Field | `structuredContent` | `_meta` |
  * |---|---|---|
  * | `kind` · `showMap` · `places` | same key | same key |
+ * | `toolInput` | same key (`resolveToolInput`) | same key |
  * | `routeCoords` | `encodedRoute`, decoded | `routeCoords` |
  * | `polygonCoords` | `encodedPolygons`, decoded | `polygonCoords` |
  *
@@ -30,6 +32,9 @@ export function resolveMapMeta(
     if (sc[key] !== undefined) resolved[key] = sc[key];
   }
 
+  const toolInput = resolveToolInput(sc, meta);
+  if (toolInput) resolved.toolInput = toolInput;
+
   const routeCoords = decodeRoute(sc.encodedRoute, pathCount(payload));
   if (routeCoords) resolved.routeCoords = routeCoords;
 
@@ -37,6 +42,19 @@ export function resolveMapMeta(
   if (polygonCoords) resolved.polygonCoords = polygonCoords;
 
   return resolved;
+}
+
+/**
+ * The arguments the result was produced with: `structuredContent.toolInput`, else
+ * `_meta.toolInput`. An empty or missing value counts as absent, so it never erases arguments
+ * taken from the tool-input notification (`readToolInput`). Cheap on its own, without decoding
+ * coordinates, so `main.ts` can call it before drawing.
+ */
+export function resolveToolInput(
+  structured: unknown,
+  meta: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  return readToolInput(isRecord(structured) ? structured : undefined) ?? readToolInput(meta);
 }
 
 function decodeRoute(value: unknown, expected: number | undefined) {

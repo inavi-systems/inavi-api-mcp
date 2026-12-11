@@ -110,6 +110,25 @@ describe('resolveMapMeta', () => {
     expect(resolveMapMeta(structured, undefined)).toEqual({ kind: 'search', showMap: false });
   });
 
+  it('toolInput: structuredContent first, then _meta, empty counts as absent', () => {
+    const body = { header: { isSuccessful: true }, data: {} };
+
+    expect(resolveMapMeta({ ...body, toolInput: { query: 'sc' } }, undefined).toolInput).toEqual({
+      query: 'sc',
+    });
+    expect(resolveMapMeta(body, { toolInput: { query: 'meta' } }).toolInput).toEqual({
+      query: 'meta',
+    });
+    expect(
+      resolveMapMeta({ ...body, toolInput: { query: 'sc' } }, { toolInput: { query: 'meta' } })
+        .toolInput,
+    ).toEqual({ query: 'sc' });
+    expect(
+      resolveMapMeta({ ...body, toolInput: {} }, { toolInput: { query: 'meta' } }).toolInput,
+    ).toEqual({ query: 'meta' });
+    expect(resolveMapMeta(body, undefined)).not.toHaveProperty('toolInput');
+  });
+
   it('_meta only: unchanged behaviour', () => {
     const { body, coords } = splitRoute();
     const meta = { kind: 'route', showMap: true, routeCoords: coords };

@@ -2,7 +2,8 @@ import './styles.css';
 import { applyHostFonts, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps';
 import { app } from './host/app-instance';
-import { nonEmptyArguments, readToolInput, setLastToolArguments } from './host/tool-context';
+import { nonEmptyArguments, setLastToolArguments } from './host/tool-context';
+import { resolveToolInput } from './host/map-meta';
 import { setHostTheme } from './map/theme';
 import { noteHostDisplayMode } from './host/display-mode';
 import { refreshMapRail } from './rail/map-rail';
@@ -38,9 +39,10 @@ app.ontoolinput = (params) => {
 };
 
 app.ontoolresult = (params) => {
-  // The server echoes the call's arguments here. Some hosts never send the tool-input
-  // notification, and without arguments re-calls go out empty and no search area is drawn.
-  const echoed = readToolInput(params._meta);
+  // The server echoes the call's arguments here (structuredContent, else _meta). Some hosts never
+  // send the tool-input notification, and without arguments re-calls go out empty and no search
+  // area is drawn.
+  const echoed = resolveToolInput(params.structuredContent, params._meta);
   if (echoed) setLastToolArguments(echoed);
 
   // All tools reference the same resource, so the template appears even for intermediate lookups.
