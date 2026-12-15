@@ -1,21 +1,21 @@
 import { escapeHtml } from '../shared/dom';
 
 /**
- * 정보창(InfoWindow) 안에 그리는 카드. **지도 위 정보창은 모두 이걸 쓴다.**
+ * Card drawn inside an InfoWindow. **Every info window on the map uses this.**
  *
- * 결과마다 마크업을 따로 들면 한쪽을 고칠 때 다른 쪽이 옛 모양으로 남는다(실기 피드백).
+ * Separate markup per result meant fixing one left others in the old look.
  *
- * 머리에 제목과 분류 칩, 몸에 꼬리표를 단 주소 줄, 그 아래 전화번호와 짧은 메타.
+ * Header with title and category chip, body with tagged address lines, then phone and short meta.
  */
 export interface InfoCard {
   title: string;
-  /** 제목 아래 칩. 분류·종류를 한마디로. */
+  /** Chip under the title. Category or kind in a word. */
   chip?: string;
-  /** 꼬리표가 붙는 줄. 값이 빈 줄은 **만들지 않는다.** */
+  /** Tagged rows. Rows with empty values are **not built.** */
   rows?: [label: string, value: string | undefined][];
-  /** 전화번호처럼 꼬리표 없이 적는 한 줄. */
+  /** A line written without a tag, like a phone number. */
   tel?: string;
-  /** 거리·좌표처럼 작게 덧붙이는 줄. */
+  /** Small trailing lines like distance or coordinates. */
   meta?: string[];
 }
 

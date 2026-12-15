@@ -1,16 +1,16 @@
 /**
- * 경로 예측 탐색의 시각 변환 — 입력 ISO를 iNavi가 받는 연·월·일·시·분으로 쪼개고,
- * 응답 `times[]`의 연·월·일·시·분은 ISO 한 줄로 합친다.
+ * Time conversion for predicted routing: splits input ISO into the year/month/day/hour/minute
+ * iNavi accepts, and merges year/month/day/hour/minute in response `times[]` into one ISO string.
  *
- * **언제나 한국 시각 기준이다.**
+ * **Always in Korea time.**
  */
 
 import type { DataEnvelope } from '@/tools/common/envelope';
 
-/** iNavi는 한국 벽시계 시각을 받는다. 서비스 지역이 대한민국뿐이라 고정해도 된다. */
+/** iNavi takes Korean wall-clock time. It serves South Korea only, so this can be fixed. */
 const KST = 'Asia/Seoul';
 
-/** 오프셋이 없는 ISO. 이런 값은 한국 시각으로 읽는다. */
+/** ISO without an offset. Such values are read as Korea time. */
 const NAIVE_ISO = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/;
 
 interface DateParts {
@@ -22,16 +22,17 @@ interface DateParts {
 }
 
 /**
- * ISO 문자열을 API가 받는 연·월·일·시·분으로 쪼갠다. **언제나 한국 시각 기준이다.**
+ * Splits an ISO string into the year/month/day/hour/minute the API takes. **Always in Korea time.**
  *
- * stdio 서버는 호스트가 띄우는 자식 프로세스라 호스트 머신의 `TZ`를 물려받는다.
- * `new Date(iso)`에 지역시간 getter를 쓰면 호스트 위치에 따라 같은 입력이 다른 시각으로
- * 나간다 — `TZ=UTC`에서 `"…T08:00:00+09:00"`이 전날 23시가 된다.
+ * The stdio server is a child process launched by the host, so it inherits the host machine's
+ * `TZ`. Using local-time getters on `new Date(iso)` sends the same input as different times
+ * depending on the host's location: with `TZ=UTC`, `"…T08:00:00+09:00"` becomes 23:00 the
+ * previous day.
  *
- * - 오프셋이 없으면(`"2026-10-01T08:00"`) **한국 시각으로 본다.** 문자열에서 바로 뽑아
- *   호스트 시간대가 끼어들 자리를 없앤다.
- * - 오프셋이 있으면(`Z`·`+09:00`·`-04:00`) 그 순간을 한국 벽시계로 옮겨 적는다.
- *   뉴욕에서 `"…T08:00:00-04:00"`으로 물어도 한국 기준 21시로 나간다.
+ * - Without an offset (`"2026-10-01T08:00"`), **treat it as Korea time.** Extracting directly
+ *   from the string leaves no room for the host time zone to interfere.
+ * - With an offset (`Z`, `+09:00`, `-04:00`), convert that instant to Korean wall-clock time.
+ *   Asking with `"…T08:00:00-04:00"` from New York still goes out as 21:00 Korea time.
  */
 export function toDateParts(iso: string): DateParts {
   const naive = NAIVE_ISO.exec(iso.trim());
@@ -52,7 +53,7 @@ export function toDateParts(iso: string): DateParts {
   return seoulParts(at);
 }
 
-/** 한 순간을 한국 벽시계의 연·월·일·시·분으로 읽는다. */
+/** Reads an instant as Korean wall-clock year/month/day/hour/minute. */
 function seoulParts(at: Date): DateParts {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: KST,
@@ -76,7 +77,7 @@ function seoulParts(at: Date): DateParts {
   };
 }
 
-/** 2월 30일처럼 달력에 없는 날짜를 거른다. 정규식만으로는 못 거른다. */
+/** Rejects dates not on the calendar, like February 30. A regex alone cannot catch these. */
 function isRealDate({ year, month, day, hour, minutes }: DateParts): boolean {
   if (month < 1 || month > 12 || day < 1 || hour > 23 || minutes > 59) return false;
 
@@ -91,7 +92,7 @@ function unreadable(iso: string): Error {
   );
 }
 
-/** 한 칸이 담는 시각. 원본은 연·월·일·시·분을 따로 보낸다. */
+/** Time held by one entry. The original sends year/month/day/hour/minute separately. */
 interface ClockTime {
   year?: number;
   month?: number;
@@ -109,21 +110,21 @@ interface TimeSlot {
 }
 
 /**
- * 경로 예측 탐색 응답의 `times[]` 시각을 ISO 한 줄로 합친다.
+ * Merges the `times[]` times in predicted routing responses into single ISO strings.
  *
  * ```
  * start_time: { year: 2026, month: 9, day: 30, hour: 7, minutes: 30 }
  *   → departAt: "2026-09-30T07:30:00+09:00"
  * ```
  *
- * **입력과 같은 이름·같은 모양으로 돌려준다.** `departAt`으로 물었으면 후보마다 `departAt`이
- * 돌아온다. 숫자 다섯 개를 모델이 다시 조립할 일이 없어진다.
+ * **Returned with the same name and shape as the input.** If asked with `departAt`, each
+ * candidate comes back with `departAt`. The model no longer has to reassemble five numbers.
  *
- * `+09:00`은 지어낸 값이 아니다. iNavi는 대한민국만 다루고 요청도 한국 벽시계로 보내므로
- * (`toDateParts`), 응답 역시 한국 시각이다.
+ * `+09:00` is not made up. iNavi covers South Korea only and requests are sent in Korean
+ * wall-clock time (`toDateParts`), so responses are in Korea time as well.
  *
- * **나머지 필드는 건드리지 않는다** — `index`·`spend_time`은 그대로 간다. 시각을 지정하지
- * 않아 `times`가 없는 실시간 탐색 응답에서는 아무 일도 하지 않는다.
+ * **Other fields are left untouched**: `index` and `spend_time` pass through. Real-time routing
+ * responses without `times` (no time given) are left alone.
  */
 export function mergeRouteTimes(envelope: DataEnvelope): DataEnvelope {
   const slots = readSlots(envelope);
@@ -148,7 +149,7 @@ function readSlots(envelope: DataEnvelope): TimeSlot[] {
   return Array.isArray(times) ? (times as TimeSlot[]) : [];
 }
 
-/** 다섯 숫자를 ISO 한 줄로. 하나라도 비면 합치지 않는다 — 없는 값을 0으로 메우지 않는다. */
+/** Five numbers into one ISO string. If any is missing, does not merge; never fills gaps with 0. */
 function toIso(time: ClockTime | undefined): string | undefined {
   if (!time) return undefined;
   const { year, month, day, hour, minutes } = time;

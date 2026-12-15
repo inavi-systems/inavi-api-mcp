@@ -1,12 +1,14 @@
 import { config } from '@/config/env.config';
+import { appKeyContext, type AppKeyContext } from '@/context/app-key.context';
 import { logger } from '@/utils/logger';
 import { adviseError, type INaviErrorKind } from '@/clients/inavi-error';
 import type { INaviBaseResponse, QueryValue } from '@/types/inavi-api.types';
 
 /**
- * iNavi가 반환한 실패 헤더를 그대로 담아 올리는 에러.
+ * Error carrying the failure header returned by iNavi as is.
  *
- * **원문을 유지하되 행동 힌트를 덧붙인다.** 원문만 올리면 모델이 할 수 있는 게 없다.
+ * **Keeps the original message and appends an action hint.** The raw message alone leaves the
+ * model with nothing to do.
  */
 export class INaviApiError extends Error {
   readonly kind: INaviErrorKind;
@@ -17,7 +19,7 @@ export class INaviApiError extends Error {
     readonly resultMessage: string,
   ) {
     const { kind, hint } = adviseError(resultCode);
-    super(`INAVI Maps API 호출 실패: ${resultCode} - ${resultMessage}\n${hint}`);
+    super(`INAVI Maps API call failed: ${resultCode} - ${resultMessage}\n${hint}`);
     this.name = 'INaviApiError';
     this.kind = kind;
     this.hint = hint;
@@ -25,65 +27,75 @@ export class INaviApiError extends Error {
 }
 
 /**
- * 이 서버에서 나간 호출임을 밝히는 쿼리 파라미터.
+ * Query parameter identifying calls made by this server.
  *
- * Maps API 서버의 액세스 로그에 쿼리스트링째 남으므로, 로그만 읽어 이 프로젝트의 호출량을
- * 앱키·경로별로 따로 셀 수 있다 (API 서버 변경 없음). 헤더가 아니라 쿼리인 까닭은 지도 SDK
- * 로더가 `<script src>`라 헤더를 달 수 없어서다 — `ui/src/map/inavi-loader.ts`도 같은 값을 붙인다.
- * 모르는 파라미터를 붙여도 GET·POST·로더 모두 응답이 같음을 실측했다 (2026-10-20).
+ * It ends up in access logs with the query string, so calls from this project can be counted per
+ * app key and path. It is a query parameter rather than a header because the map SDK loader is a
+ * `<script src>` and cannot send headers; `ui/src/map/inavi-loader.ts` attaches the same value.
+ * Verified that adding an unknown parameter does not change GET, POST, or loader responses
+ * (2026-10-20).
  */
 const CLIENT_QUERY = { client: 'api-mcp' } as const;
 
 /**
- * iNavi Maps Open API 공통 HTTP 클라이언트.
+ * Shared HTTP client for the iNavi Maps Open API.
  *
- * 이 API는 인증이 헤더가 아니라 URL 경로(`/appkeys/{APPKEY}/...`)에 있고,
- * 인증 실패·잘못된 요청조차 **HTTP 200**으로 내려온다. 따라서 상태 코드만으로는
- * 성공을 판단할 수 없고 본문의 `header.isSuccessful`을 반드시 확인해야 한다.
+ * This API carries authentication in the URL path (`/appkeys/{APPKEY}/...`), not a header, and
+ * even authentication failures and bad requests come back as **HTTP 200**. The status code alone
+ * cannot tell success, so `header.isSuccessful` in the body must always be checked.
  */
 export class INaviHttpClient {
   constructor(
-    private readonly baseUrl: string = config.inavi.fullUrl,
+    private readonly baseUrl: string = config.inavi.baseUrl,
     private readonly timeoutMs: number = config.inavi.timeoutMs,
+    private readonly appKeys: AppKeyContext = appKeyContext,
   ) {}
 
   async get<T extends INaviBaseResponse>(
     path: string,
     query: Record<string, QueryValue>,
   ): Promise<T> {
-    const url = `${this.baseUrl}${path}?${toQueryString({ ...query, ...CLIENT_QUERY })}`;
+    const url = `${this.keyedBaseUrl()}${path}?${toQueryString({ ...query, ...CLIENT_QUERY })}`;
     return this.request<T>(url, { method: 'GET' });
   }
 
   async post<T extends INaviBaseResponse>(path: string, body: Record<string, unknown>): Promise<T> {
-    return this.request<T>(`${this.baseUrl}${path}?${toQueryString(CLIENT_QUERY)}`, {
+    return this.request<T>(`${this.keyedBaseUrl()}${path}?${toQueryString(CLIENT_QUERY)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(stripUndefined(body)),
     });
   }
 
+  /**
+   * Resolved per call, not at construction: in remote mode each request carries the key of the
+   * app its token selected.
+   */
+  private keyedBaseUrl(): string {
+    return `${this.baseUrl}/appkeys/${encodeURIComponent(this.appKeys.current())}`;
+  }
+
   private async request<T extends INaviBaseResponse>(url: string, init: RequestInit): Promise<T> {
     const safeUrl = maskAppkey(url);
-    logger.log('info', { message: 'INAVI Maps API 호출', url: safeUrl, method: init.method });
+    logger.log('info', { message: 'INAVI Maps API request', url: safeUrl, method: init.method });
 
     const response = await fetch(url, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
 
     if (!response.ok) {
       throw new Error(
-        `INAVI Maps API HTTP 오류: ${response.status} ${response.statusText} (${safeUrl})`,
+        `INAVI Maps API HTTP error: ${response.status} ${response.statusText} (${safeUrl})`,
       );
     }
 
     const data = (await response.json()) as T;
 
     if (!data.header) {
-      throw new Error(`INAVI Maps API 응답에 header가 없습니다 (${safeUrl})`);
+      throw new Error(`INAVI Maps API response has no header (${safeUrl})`);
     }
     if (!data.header.isSuccessful) {
       const error = new INaviApiError(data.header.resultCode, data.header.resultMessage);
       logger.log('error', {
-        message: 'INAVI Maps API가 실패를 반환했습니다',
+        message: 'INAVI Maps API returned a failure',
         url: safeUrl,
         resultCode: error.resultCode,
         resultMessage: error.resultMessage,
@@ -92,12 +104,12 @@ export class INaviHttpClient {
       throw error;
     }
 
-    logger.log('info', { message: 'INAVI Maps API 응답 수신', url: safeUrl });
+    logger.log('info', { message: 'INAVI Maps API response received', url: safeUrl });
     return data;
   }
 }
 
-/** `undefined` 값을 제외하고 쿼리스트링을 만든다. */
+/** Builds a query string, skipping `undefined` values. */
 function toQueryString(query: Record<string, QueryValue>): string {
   const params = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {
@@ -112,7 +124,7 @@ function stripUndefined(body: Record<string, unknown>): Record<string, unknown> 
   return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined));
 }
 
-/** 앱키는 자격 증명이다. 로그·에러 메시지에 원문이 남지 않도록 가린다. */
+/** The app key is a credential. Mask it so it never appears verbatim in logs or error messages. */
 export function maskAppkey(url: string): string {
   return url.replace(/\/appkeys\/[^/?]+/, '/appkeys/***');
 }

@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { PAYLOAD_KINDS } from '@/tools/common/envelope';
 
 /**
- * 모든 iNavi 응답에 공통으로 붙는 헤더.
+ * Header common to every iNavi response.
  *
- * iNavi가 주는 객체라 열어 둔다 — 필드가 늘어도 그대로 통과시킨다.
- * 반면 봉투 자체(`{ header, data }`)는 우리가 만드는 것이라 닫아 둔다.
+ * This object comes from iNavi, so it is left open: new fields pass through as is.
+ * The envelope itself (`{ header, data }`), on the other hand, is ours, so it is closed.
  */
 export const inaviHeaderSchema = z
   .object({
@@ -15,27 +16,79 @@ export const inaviHeaderSchema = z
   .passthrough();
 
 /**
- * 도구 응답 봉투 — `{ header, data }`.
+ * Tool response envelope: `{ header, data }`.
  *
- * 본문 구조는 도구마다 실구조로 선언한다. SDK v1은 `outputSchema`가 있으면
- * `structuredContent`를 요구하고, 검증에 실패하면 도구 호출을 에러로 만든다.
+ * The body structure is declared per tool with its real shape. When `outputSchema` is present,
+ * SDK v1 requires `structuredContent` and turns the tool call into an error if validation fails.
  *
- * **그래서 본문의 모든 필드를 optional로 선언한다.** iNavi는 값이 없는 필드를 통째로 빼고
- * 보내는 일이 잦다(리버스 지오코딩의 `location`, 검색의 `adm`). 필수로 선언하면 그런 정상 응답이
- * 에러가 된다. 검증은 통과 여부만 보고 `structuredContent`를 바꿔치기하지 않으므로,
- * 선언에 없는 필드가 와도 원본 그대로 나간다.
+ * **So every body field is declared optional.** iNavi often omits fields that have no value
+ * (reverse geocoding's `location`, search's `adm`). Declaring them required would turn such
+ * valid responses into errors. Validation only checks pass/fail and does not replace
+ * `structuredContent`, so fields not in the declaration still go out unchanged.
  */
-export function dataEnvelopeOutputSchema(
-  dataSchema: z.ZodTypeAny,
-  description: string,
-): { header: typeof inaviHeaderSchema; data: z.ZodTypeAny } {
+export function dataEnvelopeOutputSchema(dataSchema: z.ZodTypeAny, description: string) {
   return {
     header: inaviHeaderSchema,
     data: dataSchema.describe(description),
+    ...mapViewOutputSchema(),
   };
 }
 
-/** 값이 오지 않을 수 있는 필드를 간결하게 선언한다. */
+/**
+ * Map view hints copied into `structuredContent` (see `toolResult`).
+ *
+ * The envelope is closed (`additionalProperties: false`) and hosts validate `structuredContent`
+ * against it, so these keys must be declared. Optional, so a bare `{ header, data }` still passes.
+ * Built per call: sharing zod instances across schemas would emit `$ref`.
+ */
+function mapViewOutputSchema() {
+  return {
+    kind: z
+      .enum(PAYLOAD_KINDS)
+      .optional()
+      .describe('Map view only: which renderer draws this result. Ignore in answers.'),
+    showMap: z
+      .boolean()
+      .optional()
+      .describe('Map view only: whether the map is shown. Ignore in answers.'),
+    encodedRoute: z
+      .object({
+        line: z.string().describe('Encoded polyline, precision 6'),
+        parts: z.array(z.number().int()).describe('Per path: newPoints * 2 + sharesJunction'),
+      })
+      .optional()
+      .describe('Map view only: data.paths[] coords, encoded. Ignore in answers.'),
+    encodedPolygons: z
+      .array(z.string())
+      .optional()
+      .describe('Map view only: boundary polygons, encoded. Ignore in answers.'),
+    places: z
+      .object({
+        start: placeOutput(),
+        end: placeOutput(),
+        vias: placeListOutput(),
+        points: placeListOutput(),
+        origins: placeListOutput(),
+        destinations: placeListOutput(),
+      })
+      .optional()
+      .describe('Map view only: pin labels taken from the tool input. Ignore in answers.'),
+    toolInput: anyObject(
+      'Map view only: the arguments this result was produced with. Ignore in answers.',
+    ).optional(),
+  };
+}
+
+/** One labelled pin. Open, like body objects: it echoes model input and must never fail. */
+function placeOutput() {
+  return openObject({ name: z.string().optional() }).optional();
+}
+
+function placeListOutput() {
+  return z.array(openObject({ name: z.string().optional() }).nullable()).optional();
+}
+
+/** Concisely declares a field whose value may be absent. */
 export const opt = {
   str: (description: string) => z.string().optional().describe(description),
   num: (description: string) => z.number().optional().describe(description),
@@ -43,27 +96,28 @@ export const opt = {
 };
 
 /**
- * 선언한 것 외의 필드도 받는 객체.
+ * An object that also accepts fields beyond those declared.
  *
- * 평범한 `z.object()`는 JSON Schema로 나갈 때 `additionalProperties: false`가 된다.
- * 그런데 우리는 **선언하지 않은 필드도 그대로 통과시킨다** — iNavi가 필드를 더하면 선언보다
- * 먼저 나간다. 스키마가 "추가 필드 금지"라고 말하면
- * 발행 스키마로 검증하는 클라이언트가 멀쩡한 응답을 거부한다.
- * 그래서 본문 쪽 객체는 전부 이것으로 연다 (`additionalProperties: true`).
+ * A plain `z.object()` becomes `additionalProperties: false` in JSON Schema.
+ * But we **pass undeclared fields through as is**: when iNavi adds a field, it ships before our
+ * declaration does. If the schema said "no additional fields", clients that validate against
+ * the published schema would reject perfectly good responses.
+ * So every object on the body side is opened with this (`additionalProperties: true`).
  *
- * ⚠️ **돌려받은 인스턴스를 한 스키마 안에서 재사용하지 마세요.** SDK의 변환이 같은 인스턴스를
- * 한 번만 펼치고 나머지는 `$ref: "#/properties/..."`로 가리키는데, 내부 포인터를 풀지 않는
- * 클라이언트에게는 그 자리의 스키마가 통째로 사라진다. 자리마다 새로 부르세요.
+ * ⚠️ **Do not reuse a returned instance within one schema.** The SDK's conversion expands the
+ * same instance only once and points to it elsewhere with `$ref: "#/properties/..."`; for
+ * clients that do not resolve internal pointers, the schema at those places disappears entirely.
+ * Call it anew for each place.
  */
 export function openObject<T extends z.ZodRawShape>(shape: T) {
   return z.object(shape).passthrough();
 }
 
 /**
- * 모양을 알 수 없는 객체. `z.unknown()` 대신 쓴다.
+ * An object of unknown shape. Used instead of `z.unknown()`.
  *
- * `z.unknown()`은 검증 키워드가 하나도 없는 빈 스키마(`{}`)로 나간다. 적법하지만 일부 MCP
- * 클라이언트가 거부하거나 잘못 다뤄, 한 호스트에서 되고 다른 호스트에서 안 되는 도구가 된다.
+ * `z.unknown()` becomes an empty schema (`{}`) with no validation keywords. It is legal, but some
+ * MCP clients reject or mishandle it, so the tool works on one host and fails on another.
  */
 export function anyObject(description: string) {
   return z.object({}).passthrough().describe(description);

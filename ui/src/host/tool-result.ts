@@ -1,10 +1,11 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 /**
- * 서버 도구 결과에서 본문을 꺼낸다.
+ * Pulls the body out of a server tool result.
  *
- * `structuredContent`가 정석이지만 걸러 내는 호스트가 있을 수 있어, 없으면 `content`의
- * 첫 텍스트 블록을 JSON으로 읽어 본다. 도구는 두 곳에 같은 값을 담는다.
+ * `structuredContent` is canonical, but some hosts may filter it, so if absent we try parsing
+ * the first text block of `content` as JSON. Tools put the body in both (`structuredContent`
+ * adds map data on top).
  */
 export function readToolBody(result: CallToolResult): unknown {
   if (result.structuredContent !== undefined) return result.structuredContent;
@@ -18,7 +19,7 @@ export function readToolBody(result: CallToolResult): unknown {
   }
 }
 
-/** 실패한 도구 결과를 사람이 읽을 문장으로. */
+/** Turns a failed tool result into a human-readable sentence. */
 export function describeToolError(result: CallToolResult): string {
   return firstText(result.content) ?? '(내용 없음)';
 }

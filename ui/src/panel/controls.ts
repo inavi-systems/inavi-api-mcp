@@ -2,22 +2,23 @@ import { ALL_CATEGORIES } from './poi-filter';
 import type { SearchCounts, SearchView } from '../render/search';
 
 /**
- * ② 결과 좁히기 — 사이드바 요약 줄 아래에 붙는 한 칸.
+ * Step 2: narrow the results. One cell attached below the sidebar summary line.
  *
- * **서버도 모델도 부르지 않는다.** 이미 받아 둔 결과에서 볼 것만 골라 다시 그릴 뿐이다.
- * 그래서 지도 쪽 레일(map-rail.ts)이 아니라 결과 패널에 둔다 — 결과에 속하는 일이다.
+ * **Calls neither the server nor the model.** It only picks what to show from results already
+ * received and redraws. So it lives in the result panel, not the map rail (map-rail.ts): it
+ * belongs to the results.
  *
- * 둘 다 **고를 것이 있을 때만** 생긴다. 없으면 아무것도 만들지 않고 `false`를 돌려주어
- * 부르는 쪽이 여닫는 손잡이까지 감출 수 있게 한다.
+ * Both appear **only when there is something to pick**. Otherwise nothing is built and `false`
+ * is returned so the caller can hide the toggle handle too.
  */
 export interface ResultFilterOptions {
-  /** 장소·주소 전환. 둘 다 왔을 때만 만든다 — 한쪽뿐이면 고를 것이 없다. */
+  /** Place/address switch. Built only when both arrived; with just one there is nothing to pick. */
   resultViews?: {
     selected: SearchView;
     counts: SearchCounts;
     onChange: (view: SearchView) => void;
   };
-  /** 분류 필터. 분류가 한 종류뿐이면 고를 것이 없으므로 만들지 않는다. */
+  /** Category filter. Not built when there is only one category, since there is nothing to pick. */
   categories?: {
     options: string[];
     selected: string;
@@ -25,7 +26,7 @@ export interface ResultFilterOptions {
   };
 }
 
-/** @returns 만든 것이 하나라도 있으면 참. */
+/** @returns True if anything was built. */
 export function mountResultFilters(host: HTMLElement, options: ResultFilterOptions): boolean {
   host.innerHTML = '';
 
@@ -56,10 +57,10 @@ export function mountResultFilters(host: HTMLElement, options: ResultFilterOptio
 }
 
 /**
- * `장소`·`주소` 전환.
+ * Place/address switch.
  *
- * 건수와 `보기` 라벨을 뺐다 — 건수는 요약 줄이 이미 말해 주고, 탭이 **있다는 것 자체가**
- * 저쪽에도 결과가 있다는 신호다(둘 다 있을 때만 만든다).
+ * tab existing at all** signals results on the other side too (built only when both exist).
+ * The count and "view" label were removed: the summary line already gives the count, and **the
  */
 function buildViewSwitch(views: NonNullable<ResultFilterOptions['resultViews']>): HTMLElement {
   const group = document.createElement('div');

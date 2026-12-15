@@ -1,16 +1,17 @@
 /**
- * 응답에서 **중복되는 필드**를 떼어 내는 도구. 본문의 `result`(boolean)는 봉투를 옮길 때
- * `envelope.ts`가 뗀다.
+ * Tools for removing **duplicated fields** from responses. The body's `result` (boolean) is
+ * removed by `envelope.ts` when the envelope is moved.
  *
- * 통째로 떼기만 하므로 **남은 필드에서 그대로 되살릴 수 있다.** 좌표 배열(`split-coords.ts`)과
- * 달리 되돌리는 입력이 따로 없다 — 되살리는 데 서버가 보관한 값이 필요 없기 때문이다.
+ * These only drop fields whole, so **they can be restored from the remaining fields.** Unlike the
+ * coordinate arrays (`split-coords.ts`), there is no input to reverse it, because restoring needs
+ * no value kept by the server.
  *
- * `toDataEnvelope`를 거친 뒤의 `{ header, data }` 구조를 입력으로 받는다.
+ * Takes the `{ header, data }` structure produced by `toDataEnvelope` as input.
  */
 
 import type { DataEnvelope } from '@/tools/common/envelope';
 
-/** RDM 한 칸이 담는 거리·소요 시간. `value`가 수치, `text`가 사람이 읽는 문자열이다. */
+/** Distance and duration held by one RDM cell. `value` is numeric; `text` is human-readable. */
 interface Measure {
   value?: number;
   text?: string;
@@ -24,21 +25,22 @@ interface Element {
 }
 
 /**
- * RDM 응답에서 `rows[].elements[].distance.text`와 `.duration.text`를 떼어 낸다.
+ * Removes `rows[].elements[].distance.text` and `.duration.text` from RDM responses.
  *
- * 두 값 모두 같은 칸의 `value`에서 그대로 나온다 (실측 6칸 전부 일치):
+ * Both are derived directly from `value` in the same cell (all 6 measured cells match):
  *
  * ```
  * distance.text = round(value / 1000, 1) + " km"    18494 → "18.5 km"
  * duration.text = floor(value / 60)      + " mins"   2038 → "33 mins"
  * ```
  *
- * 게다가 `text`는 자리를 줄여 담아 **정보가 더 적다.** `value`에서 `text`는 만들 수 있지만
- * 반대는 안 된다. 영문 표기(`km`·`mins`)라 한국어 대화에서는 어차피 다시 쓰게 된다.
+ * Moreover, `text` is rounded, so it **carries less information.** `text` can be built from
+ * `value` but not the other way around. It uses English units (`km`, `mins`), so it would be
+ * rewritten in a Korean conversation anyway.
  *
- * 칸 하나에 37.5바이트다. 10×10 행렬이면 3.7KB, 20×20이면 15KB가 중복으로만 채워진다.
+ * Each cell is 37.5 bytes. A 10×10 matrix wastes 3.7 KB on duplicates alone; 20×20, 15 KB.
  *
- * 아는 모양이 아니면 아무것도 하지 않고 원본을 그대로 돌려준다.
+ * For an unknown shape, does nothing and returns the original as is.
  */
 export function dropMatrixText(envelope: DataEnvelope): DataEnvelope {
   const elements = readElements(envelope);

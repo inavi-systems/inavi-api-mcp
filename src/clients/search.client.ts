@@ -5,7 +5,7 @@ import type {
   INaviSearchResponse,
 } from '@/types/inavi-api.types';
 
-/** `GET /searches` 요청 파라미터. 좌표는 숫자로 받아 전송 시 문자열로 직렬화된다. */
+/** `GET /searches` request parameters. Coordinates are numbers, serialized to strings on send. */
 export interface SearchPlacesParams {
   query: string;
   coordtype?: '0' | '1';
@@ -22,12 +22,12 @@ export interface SearchPlacesParams {
   admcode?: string;
 }
 
-/** `GET /g-searches` 요청 파라미터. `lang` 하나를 빼면 통합 검색과 완전히 같다. */
+/** `GET /g-searches` request parameters. Identical to unified search except for `lang`. */
 export interface SearchPlacesGlobalParams extends SearchPlacesParams {
   lang: 'en' | 'ja' | 'zh';
 }
 
-/** `GET /nearby-category-searches` 요청 파라미터. 공간 한정이 강제다(전체 검색이 없다). */
+/** `GET /nearby-category-searches` request parameters. A spatial bound is required. */
 export interface SearchNearbyCategoryParams {
   catecode: string;
   spopt: '1' | '2';
@@ -39,11 +39,11 @@ export interface SearchNearbyCategoryParams {
   coordtype?: '0' | '1';
   startposition?: number;
   reqcount?: number;
-  /** ⚠️ 통합 검색과 정반대다. 여기서는 1=거리순, 2=명칭순. */
+  /** ⚠️ The opposite of unified search. Here 1=by distance, 2=by name. */
   sortopt?: '1' | '2';
 }
 
-/** `GET /optimal-position-searches` 요청 파라미터. */
+/** `GET /optimal-position-searches` request parameters. */
 export interface FindOptimalPositionsParams {
   posX: number;
   posY: number;
@@ -51,21 +51,21 @@ export interface FindOptimalPositionsParams {
   count?: number;
 }
 
-/** 장소/주소 검색 계열. API마다 메서드 하나로 1:1을 유지한다. */
+/** Place/address search APIs. Keeps one method per API (1:1). */
 export class SearchClient {
   constructor(private readonly http: INaviHttpClient = inaviHttpClient) {}
 
-  /** 통합 검색 — 상호명·건물명·업종명·주소·전화번호 등으로 POI와 주소를 함께 찾는다. */
+  /** Unified search: finds POIs and addresses by name, building, category, address, phone, etc. */
   async searchPlaces(params: SearchPlacesParams): Promise<INaviSearchResponse> {
     return this.http.get<INaviSearchResponse>('/searches', { ...params });
   }
 
   /**
-   * 다국어 통합 검색 — 결과를 지정한 언어로 받는다.
+   * Multilingual unified search: returns results in the given language.
    *
-   * 응답은 통합 검색의 상위집합이 아니다. `_ko` 쌍 10개를 얻는 대신
-   * `type` · `haengcode` · `address_haeng` · `externallink`와 `adm[]`의 행정구역 분해 필드를 잃는다.
-   * 그래서 국문 검색을 이쪽으로 대체하지 않고 언어로 갈라 부른다.
+   * The response is not a superset of unified search. It gains 10 `_ko` pairs but loses `type`,
+   * `haengcode`, `address_haeng`, `externallink`, and the administrative breakdown fields of
+   * `adm[]`. So Korean searches are not replaced by this one; calls are split by language.
    */
   async searchPlacesGlobal(params: SearchPlacesGlobalParams): Promise<INaviSearchResponse> {
     const { lang, ...rest } = params;
@@ -73,10 +73,10 @@ export class SearchClient {
   }
 
   /**
-   * 주변 카테고리 검색 — 좌표+반경 또는 사각 영역 안에서 분류에 해당하는 POI를 찾는다.
+   * Nearby category search: finds POIs of a category within a center+radius or a rectangle.
    *
-   * 통합 검색이 상호명 매칭이라면 이쪽은 분류 매칭이다. "이 근처 편의점"은 GS25와 CU가 다른
-   * 이름이라 키워드 검색으로는 누락된다.
+   * Unified search matches business names; this matches categories. "Convenience stores nearby"
+   * would miss results with keyword search, since GS25 and CU have different names.
    */
   async searchNearbyCategory(
     params: SearchNearbyCategoryParams,
@@ -85,10 +85,12 @@ export class SearchClient {
   }
 
   /**
-   * 최적 지점 검색 — 좌표를 실제 도로 네트워크에 매칭된 진출입 지점으로 스냅한다.
+   * Optimal position search: snaps coordinates to an entry/exit point matched to the real road
+   * network.
    *
-   * 검색 결과에 `rpx`/`rpy`가 없을 때 표출용 좌표를 그대로 경로 탐색에 넘기면 불필요한
-   * 우회·U턴이 생기는데, 그 정식 해법이다. 응답 좌표는 **문자열이 아니라 숫자**다.
+   * When search results lack `rpx`/`rpy`, passing display coordinates straight to routing causes
+   * needless detours and U-turns; this is the proper fix. Response coordinates are **numbers, not
+   * strings**.
    */
   async findOptimalPositions(
     params: FindOptimalPositionsParams,

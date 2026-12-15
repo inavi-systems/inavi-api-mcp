@@ -9,50 +9,52 @@ import { getMapStyleId, MAP_STYLES, setMapStyleId } from '../map/map-style';
 import { isDarkTheme, toggleTheme } from '../map/theme';
 
 /**
- * 지도 조작 레일 — 지도 오른쪽, SDK 컨트롤 바로 아래에 이어 붙는 아이콘 묶음.
+ * Map control rail: an icon group on the right of the map, right below the SDK controls.
  *
- * **지도에 속하는 것만** 아이콘으로 세운다 — 보기 설정 셋(①)과 지도에서 하는 일(③)이다.
- * 결과를 좁히는 일(②)은 결과에 속하므로 사이드바에 남는다 (controls.ts).
+ * **Only things that belong to the map** become icons: the three view settings (1) and map
+ * actions (3). Narrowing results (2) belongs to the results, so it stays in the sidebar
+ * (controls.ts).
  *
- * ## 넣을 것을 고를 때
+ * ## Choosing what goes in
  *
- * 한때 옵션을 고르는 줄(범위·반경·언어)과 액션 넷이 한 칸에 함께 있었다. **창이 지도를
- * 가렸고, 무엇을 누르면 무엇이 되는지를 먼저 배워야 했다**(실기 피드백).
+ * Option pickers (range, radius, language) and four actions once shared one panel. **The window
+ * covered the map, and users had to learn what each press did first**.
  *
- * 기준은 **사용자가 지도에서 하는 일 셋**이다 — ① 결과를 본다 ② 범위를 다시 잡아 다시
- * 찾는다 ③ 하나를 골라 대화로 잇는다. 여기에 직접 닿지 않으면 넣지 않는다. POC에서 되는
- * 것을 확인한 기능이라도 마찬가지다.
+ * The criterion is **the three things users do on the map**: (1) view results, (2) reset the range
+ * and search again, (3) pick one and continue in the conversation. Anything not directly serving
+ * these stays out.
  *
- * `현재 지도에서 재검색`은 레일에 두지 않는다 — 접힌 목록 안에서는 두 번 눌러야 닿았다.
- * 지도 아래 가운데의 알약 버튼이다 (research-button.ts).
+ * "Search this area again" is not on the rail: inside the collapsed list it took two clicks.
+ * It is a pill button at the bottom center of the map (research-button.ts).
  *
- * ## SDK 컨트롤 컨테이너에 끼워 넣는다
+ * ## Inserted into the SDK control container
  *
- * SDK는 지도 안에 `.inavi-control-container > .inavi-ctrl-top-right`를 만들고 줌·콤파스를
- * 그 안에 넣는다(실물 확인). 우리 레일을 **같은 컨테이너의 형제로** 넣으면 자리·여백·
- * `pointer-events`를 SDK가 대신 잡아 준다:
+ * The SDK builds `.inavi-control-container > .inavi-ctrl-top-right` in the map and puts zoom and
+ * compass in it (checked in the real DOM). Inserting our rail **as a sibling in the same
+ * container** lets the SDK handle position, spacing and `pointer-events`:
  *
- * - `.inavi-ctrl-top-right`는 `pointer-events: none`, 그 안의 `.inavi-ctrl`은 `auto`다.
- *   지도 클릭을 쓰는 모드(경로 만들기)가 레일이 차지한 세로 띠에서 막히지 않는다
- * - `.inavi-ctrl-top-right .inavi-ctrl`이 `float: right; clear: both; margin: 10px 10px 0 0`이라
- *   DOM 순서대로 세로로 쌓인다. 줌·콤파스와 같은 간격이 거저 나온다
- * - `.inavi-ctrl-group`이 흰 배경·둥근 모서리·그림자를, `.inavi-ctrl-group button`이 29×29와
- *   버튼 사이 구분선을 준다. **줌 버튼과 치수가 정확히 같아진다**
+ * - `.inavi-ctrl-top-right` is `pointer-events: none`, and `.inavi-ctrl` inside it is `auto`.
+ *   Modes that use map clicks (route building) are not blocked in the vertical strip the rail uses
+ * - `.inavi-ctrl-top-right .inavi-ctrl` is `float: right; clear: both; margin: 10px 10px 0 0`, so
+ *   they stack vertically in DOM order. Same spacing as zoom and compass for free
+ * - `.inavi-ctrl-group` gives white background, rounded corners and shadow, and
+ *   `.inavi-ctrl-group button` gives 29x29 and dividers. **Exactly the zoom buttons' size**
  *
- * 컨테이너를 찾지 못하면(SDK가 바뀌었거나 테스트) 스스로 떠 있는 자리로 물러난다.
+ * If the container is not found (SDK changed, or tests), it falls back to floating on its own.
  */
 
 export type MapClickMode = 'none' | 'route';
 
 /**
- * 펼친 목록 맨 위의 **고르는 줄 하나.**
+ * **One picker row** at the top of the expanded list.
  *
- * 결과 종류마다 **그 도구의 옵션 한둘만** 연다 — 통합 검색은 언어(같은 질의어로 결과가
- * 글자 그대로 같고 이름만 번역돼 온다, 2026-10-19 실측), 자동차 경로는 탐색 기준과 차종 등
- * (route-options.ts · entry-options.ts · matrix-options.ts).
+ * Each result kind exposes **only one or two options of its tool**: unified search gets language
+ * (the same query returns literally the same results with only names translated, measured
+ * 2026-10-19), car route gets search criteria, vehicle type, etc.
+ * (route-options.ts, entry-options.ts, matrix-options.ts).
  *
- * **고르면 바로 다시 부른다.** `적용` 버튼은 두지 않는다 — 줄이 두엇이라 모아 봐야 한 번
- * 아끼는 정도이고, 버튼이 늘면 창이 그만큼 커진다.
+ * **Picking re-calls immediately.** There is no "apply" button: with only a couple of rows,
+ * batching saves a call at most, and each extra button makes the window bigger.
  */
 export interface RailSelect {
   label: string;
@@ -62,13 +64,13 @@ export interface RailSelect {
 }
 
 export interface MapRailOptions {
-  /** 지도 유형·테마가 바뀌어 처음부터 다시 그려야 할 때. */
+  /** When map type or theme changed and everything must be redrawn from scratch. */
   onStyleChange: () => void;
-  /** 넘기지 않으면 그 액션을 만들지 않는다. */
+  /** If omitted, that action is not built. */
   onRoutePick?: () => void;
-  /** 켜져 있는 지도 클릭 모드. 해당 액션을 눌린 상태로 보인다. */
+  /** Active map click mode. Its action is shown as pressed. */
   activeMode?: MapClickMode;
-  /** 넘기지 않으면 고르는 줄을 만들지 않는다. 바꿀 것이 없는 결과가 있다. */
+  /** If omitted, no picker row is built. Some results have nothing to change. */
   selects?: RailSelect[];
 }
 
@@ -81,8 +83,8 @@ interface RailAction {
 }
 
 /**
- * 지도 유형별 아이콘. 칠해진 칸이 유형마다 다르다 (icons.ts).
- * 아는 유형이 아니면 기본값으로 돌아간다 — 유형이 늘어도 레일이 깨지지 않는다.
+ * Icon per map type. The filled cell differs per type (icons.ts).
+ * Unknown types fall back to the default, so adding types does not break the rail.
  */
 const STYLE_ICONS: Record<string, IconName> = {
   normal: 'map-normal',
@@ -98,32 +100,32 @@ function styleIcon(id: string): IconName {
 type PopoverName = 'style' | 'panel';
 
 /**
- * 열려 있는 목록. **새 결과를 그릴 때마다 닫힌다**(`mountMapRail`).
+ * The open list. **Closed every time new results are drawn** (`mountMapRail`).
  *
- * 모드를 켜고 끄는 동안에는 유지된다 — 그때는 레일을 다시 만들지 않고 눌린 표시만
- * 갱신하기 때문이다(`markActiveMode`).
+ * Kept while modes toggle, because then the rail is not rebuilt; only the pressed state is
+ * updated (`markActiveMode`).
  */
 let openPopover: PopoverName | undefined;
 
-/** 레일을 스스로 다시 그릴 수 있도록 마지막 자리와 인자를 들고 있는다. */
+/** Holds the last place and arguments so the rail can redraw itself. */
 let mounted: { host: HTMLElement; options: MapRailOptions } | undefined;
 let dismissAttached = false;
 
 /**
- * 레일을 지도 위에 얹는다. 결과가 바뀔 때마다 새 지도를 붙잡은 것으로 갈아 끼운다.
+ * Puts the rail on the map. Swapped onto the new map each time results change.
  *
- * @param host 지도 컨테이너(`#map-host`). 안에서 SDK 컨트롤 컨테이너를 찾는다.
+ * @param host Map container (`#map-host`). The SDK control container is looked up inside.
  */
 export function mountMapRail(host: HTMLElement, options: MapRailOptions): void {
   mounted = { host, options };
-  // 새 결과다. 앞 화면에서 열어 둔 목록은 접고 시작한다.
+  // New results. Collapse any list left open from the previous view.
   openPopover = undefined;
   renderRail();
 }
 
 /**
- * 레일만 다시 그린다. 호스트 컨텍스트가 바뀌었을 때 쓴다 — 표시 모드가 바뀌면
- * 전체화면 아이콘도 함께 뒤집혀야 한다.
+ * Redraws only the rail. Used when the host context changes: a display mode change must also
+ * flip the fullscreen icon.
  */
 export function refreshMapRail(): void {
   renderRail();
@@ -133,7 +135,7 @@ function renderRail(): void {
   if (!mounted) return;
   const { host, options } = mounted;
 
-  // 지도를 다시 만들지 않는 경로(테마 전환·목록 여닫기)로도 들어온다. 남은 것을 먼저 치운다.
+  // Also reached via paths that keep the map (theme switch, list toggle). Clear leftovers.
   host.querySelectorAll('.map-rail').forEach((old) => {
     old.remove();
   });
@@ -145,11 +147,11 @@ function renderRail(): void {
   const panel = buildPanelGroup(options);
   if (panel) rail.append(panel);
 
-  // SDK 컨트롤의 형제로 넣는다. 없으면 스스로 떠 있는다.
+  // Insert as a sibling of the SDK controls. Otherwise float on its own.
   const slot = host.querySelector('.inavi-ctrl-top-right');
   if (slot) {
-    // `inavi-ctrl`은 컨테이너 안에서만 붙인다. 이 클래스에는 `pointer-events: auto`가 걸려
-    // 있어서, 떠 있는 자리에까지 달면 레일이 차지한 세로 띠가 지도 클릭을 통째로 먹는다.
+    // Add `inavi-ctrl` only inside the container. This class carries `pointer-events: auto`, so
+    // adding it when floating makes the rail's vertical strip swallow all map clicks.
     rail.classList.add('inavi-ctrl');
     slot.append(rail);
   } else {
@@ -161,14 +163,14 @@ function renderRail(): void {
   markActiveMode(options.activeMode ?? 'none');
 }
 
-/** ① 보기 설정 — 지도 유형·테마·전체화면. 결과 종류와 무관하게 **항상** 있다. */
+/** (1) View settings: map type, theme, fullscreen. **Always** present regardless of result kind. */
 function buildViewGroup(options: MapRailOptions): HTMLElement {
   const group = buildGroup();
 
   group.append(
     buildRailButton({
       rail: 'style',
-      // 지금 고른 유형의 아이콘을 그대로 쓴다. 목록을 열지 않아도 무엇으로 보는지 보인다.
+      // Reuse the picked type's icon, so the current type shows without opening the list.
       name: styleIcon(getMapStyleId()),
       title: '지도 유형',
       expanded: openPopover === 'style',
@@ -178,20 +180,20 @@ function buildViewGroup(options: MapRailOptions): HTMLElement {
     }),
     buildRailButton({
       rail: 'theme',
-      // 지금 상태가 아니라 **누르면 될 것**을 보여준다. 밝으면 달, 어두우면 해.
+      // Show **what a press will do**, not the current state. Moon when light, sun when dark.
       name: isDarkTheme() ? 'sun' : 'moon',
       title: isDarkTheme() ? '밝게' : '어둡게',
       pressed: isDarkTheme(),
       onClick: () => {
-        // 테마가 바뀌면 지도 스타일도 따라 바뀌므로 다시 그려야 한다. 구독자(render-host)가
-        // 그 일을 맡지만, 아직 그린 것이 없을 수도 있으니 아이콘만은 여기서 바로 고친다.
+        // A theme change changes the map style, so a redraw is needed. The subscriber (render-host)
+        // handles that, but nothing may be drawn yet, so fix the icon right here.
         toggleTheme();
         renderRail();
       },
     }),
   );
 
-  // 호스트가 열어 줄 때만 만든다. 규격상 Optional이라 없는 호스트가 있다 (display-mode.ts).
+  // Built only when the host allows it. Optional in the spec; some hosts lack it (display-mode.ts).
   if (canToggleFullscreen()) {
     group.append(
       buildRailButton({
@@ -210,11 +212,11 @@ function buildViewGroup(options: MapRailOptions): HTMLElement {
 }
 
 /**
- * ③ 지도 옵션 — 버튼 하나로 접어 두고, 누르면 조건 줄과 액션 목록으로 펼친다.
+ * (3) Map options: folded into one button that expands into a condition row and action list.
  *
- * 아이콘을 여러 개 세워 두면 무엇인지 알 수 없다. 접힌 상태에서는 **자리를 한 칸만** 쓰고,
- * 펼치면 글자로 알려 주는 쪽을 골랐다. 켜진 모드가 있으면 접혀 있어도 이 버튼이 눌린
- * 모양으로 남아 모드가 돌고 있다는 것이 보인다 (`markActiveMode`).
+ * Several standalone icons are unrecognizable. We chose to **take one slot** when folded and
+ * explain in text when expanded. If a mode is on, this button stays pressed even when folded,
+ * showing that a mode is running (`markActiveMode`).
  */
 function buildPanelGroup(options: MapRailOptions): HTMLElement | undefined {
   const actions = listActions(options);
@@ -243,7 +245,7 @@ function buildPanelPopover(actions: RailAction[], options: MapRailOptions): HTML
 
   const selects = options.selects ?? [];
   if (selects.length > 0) {
-    // 줄과 액션 사이에 구분선을 두지 않는다. 항목이 서넛뿐인 칸이다.
+    // No divider between the row and actions. The panel holds only three or four items.
     selects.forEach((select, index) => {
       popover.append(buildSelectRow(select, index));
     });
@@ -264,12 +266,12 @@ function buildPanelPopover(actions: RailAction[], options: MapRailOptions): HTML
   return popover;
 }
 
-/** 고르는 줄 하나. 고르면 바로 부르는 쪽(render-host)에게 넘긴다. */
+/** One picker row. Picking hands it straight to the caller (render-host). */
 function buildSelectRow(select: RailSelect, index: number): HTMLElement {
   const row = document.createElement('div');
   row.className = 'option-row';
 
-  // 줄이 여럿일 수 있다. 꼬리표와 칸을 잇는 id가 겹치지 않게 번호를 붙인다.
+  // There may be several rows. Number the ids linking labels to fields so they do not collide.
   const id = `rail-select-${index}`;
   const label = document.createElement('label');
   label.className = 'option-label';
@@ -297,7 +299,9 @@ function buildSelectRow(select: RailSelect, index: number): HTMLElement {
   return row;
 }
 
-/** 펼쳐 보일 액션. 지금은 `경로 만들기` 하나다 — 부르는 쪽이 넘겼을 때만 만든다. */
+/**
+ * Actions shown when expanded. Currently only route building, built only if the caller passes it.
+ */
 function listActions(options: MapRailOptions): RailAction[] {
   const actions: RailAction[] = [];
 
@@ -324,7 +328,7 @@ function buildStylePopover(options: MapRailOptions): HTMLElement {
     item.classList.toggle('is-active', style.id === selected);
     item.addEventListener('click', () => {
       if (!setMapStyleId(style.id)) return;
-      // 고르면 닫는다. 지도를 새로 만들어 스타일을 먼저 입힌 뒤 다시 그린다.
+      // Close on pick. The map is recreated, the style applied first, then redrawn.
       openPopover = undefined;
       options.onStyleChange();
     });
@@ -333,7 +337,7 @@ function buildStylePopover(options: MapRailOptions): HTMLElement {
   return popover;
 }
 
-/** 켜져 있는 모드만 눌린 모양으로 만든다. */
+/** Shows only the active mode as pressed. */
 export function markActiveMode(mode: MapClickMode): void {
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach((item) => {
     const active = item.dataset.mode === mode;
@@ -341,7 +345,7 @@ export function markActiveMode(mode: MapClickMode): void {
     item.setAttribute('aria-pressed', String(active));
   });
 
-  // 목록이 접혀 있어도 모드가 돌고 있다는 것은 보여야 한다.
+  // Even with the list collapsed, it must show that a mode is running.
   const toggle = document.querySelector<HTMLElement>('[data-rail="panel"]');
   toggle?.classList.toggle('is-active', mode !== 'none');
 }
@@ -352,9 +356,9 @@ function togglePopover(name: PopoverName): void {
 }
 
 /**
- * 레일 밖을 누르거나 ESC를 치면 펼친 목록을 접는다.
+ * Clicking outside the rail or pressing ESC collapses the expanded list.
  *
- * 레일은 결과마다 다시 만들어지므로 요소가 아니라 **문서에 한 번만** 건다.
+ * The rail is rebuilt per result, so the listener goes **once on the document**, not on elements.
  */
 function attachDismiss(): void {
   if (dismissAttached) return;
@@ -362,10 +366,10 @@ function attachDismiss(): void {
   document.addEventListener('click', (event) => {
     if (!openPopover) return;
     const target = event.target;
-    // **`Element`로 받아야 한다.** 버튼 안의 아이콘을 누르면 `target`이 `SVGElement`라
-    // `HTMLElement`로 좁히면 레일 바깥 클릭으로 오판한다 — 버튼이 연 목록을 같은 클릭이
-    // 곧바로 닫아, 여백을 누르면 열리고 아이콘을 누르면 안 열리는 것처럼 보였다.
-    // 레일 안에서 난 클릭은 그대로 둔다. 다시 그려 떨어져 나간 요소도 부모 사슬은 남는다.
+    // **Must take `Element`.** Clicking the icon inside a button makes `target` an `SVGElement`, so
+    // narrowing to `HTMLElement` misreads it as a click outside the rail: the same click closed the
+    // list the button opened, so clicking the padding opened it but clicking the icon did not.
+    // Clicks inside the rail are left alone. Elements detached by a redraw keep their parent chain.
     if (target instanceof Element && target.closest('.map-rail')) return;
 
     openPopover = undefined;
@@ -383,7 +387,7 @@ function attachDismiss(): void {
 
 function buildGroup(): HTMLElement {
   const group = document.createElement('div');
-  // `inavi-ctrl-group`은 SDK 스타일(흰 배경·모서리·29px 버튼)을 그대로 받으려는 것이다.
+  // `inavi-ctrl-group` is there to inherit SDK styling (white background, corners, 29px buttons).
   group.className = 'map-rail-group inavi-ctrl-group';
   return group;
 }

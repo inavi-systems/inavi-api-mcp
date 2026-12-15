@@ -13,7 +13,10 @@ import pedestrianFixture from '../fixtures/route-pedestrian.response.json';
 import optimizeFixture from '../fixtures/route-optimize-points-10.response.json';
 import matrixFixture from '../fixtures/route-distance-matrix.response.json';
 
-/** 도구 12종이 쓰는 봉투 모양. 원본이 넷이라 한 문장으로 덮는지 여기서 확인한다. */
+/**
+ * Envelope shape used by all 12 tools. There are four source shapes, so this checks that one
+ * definition covers them all.
+ */
 const CASES: { label: string; raw: unknown; shape: EnvelopeShape; keys: string[] }[] = [
   { label: '통합 검색', raw: searchFixture, shape: 'rename', keys: ['totalcount', 'poi'] },
   { label: '다국어 검색', raw: globalSearchFixture, shape: 'rename', keys: ['lang', 'poi'] },
@@ -35,7 +38,7 @@ const CASES: { label: string; raw: unknown; shape: EnvelopeShape; keys: string[]
 ];
 
 describe('toDataEnvelope', () => {
-  it.each(CASES)('$label — 본문을 data 한 칸에 담는다', ({ raw, shape, keys }) => {
+  it.each(CASES)('$label — puts the body in a single data field', ({ raw, shape, keys }) => {
     const envelope = toDataEnvelope(raw, shape);
 
     expect(Object.keys(envelope).sort()).toEqual(['data', 'header']);
@@ -45,25 +48,25 @@ describe('toDataEnvelope', () => {
     });
   });
 
-  it.each(CASES)('$label — 본문의 result를 뺀다', ({ raw, shape }) => {
+  it.each(CASES)('$label — removes result from the body', ({ raw, shape }) => {
     expect(toDataEnvelope(raw, shape).data).not.toHaveProperty('result');
   });
 
-  it('경로는 껍질을 벗겨 data.data가 생기지 않는다', () => {
+  it('unwraps routes so no data.data is created', () => {
     const envelope = toDataEnvelope(routeFixture, 'unwrap');
 
     expect(envelope.data).not.toHaveProperty('data');
     expect(envelope.data).toEqual(routeFixture.route.data);
   });
 
-  it('RDM은 없던 껍질을 씌워 네 키를 모두 담는다', () => {
+  it('wraps RDM in a new wrapper holding all four keys', () => {
     const envelope = toDataEnvelope(matrixFixture, 'wrap');
     const { header: _header, ...body } = matrixFixture;
 
     expect(envelope.data).toEqual(body);
   });
 
-  it('원본을 건드리지 않는다', () => {
+  it('does not mutate the original', () => {
     const input = structuredClone(searchFixture);
     toDataEnvelope(input, 'rename');
 
@@ -71,20 +74,21 @@ describe('toDataEnvelope', () => {
     expect(input.search).toHaveProperty('result');
   });
 
-  it('본문 키가 없으면 data를 비워 둔다', () => {
-    // 리버스 지오코딩은 결과가 없으면 location 키 자체가 오지 않는다.
+  it('leaves data empty when the body key is missing', () => {
+    // With no result, reverse geocoding omits the location key entirely.
     const envelope = toDataEnvelope({ header: { isSuccessful: true } }, 'rename');
 
     expect(envelope.data).toEqual({});
   });
 
-  it('헤더가 없으면 실패 헤더를 채운다', () => {
+  it('fills in a failure header when the header is missing', () => {
     expect(toDataEnvelope({}, 'rename').header.isSuccessful).toBe(false);
     expect(toDataEnvelope(null, 'rename').header.isSuccessful).toBe(false);
   });
 
-  it('본문 필드를 골라내지 않는다', () => {
-    // 절삭 대상은 좌표 배열뿐이다 (설계 1.3). 인기 지표·별칭·subpoi 같은 것은 그대로 남는다.
+  it('does not filter body fields', () => {
+    // Only coordinate arrays are trimmed. Popularity metrics, aliases, subpoi
+    // and the like stay as they are.
     const poi = (toDataEnvelope(searchFixture, 'rename').data.poi as Record<string, unknown>[])[0];
 
     expect(Object.keys(poi ?? {})).toEqual(Object.keys(searchFixture.search.poi[0] ?? {}));

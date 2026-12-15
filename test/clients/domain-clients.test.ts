@@ -16,7 +16,7 @@ function stubHttp() {
 }
 
 describe('SearchClient', () => {
-  it('GET /searches 로 파라미터를 그대로 전달한다', async () => {
+  it('passes parameters through unchanged to GET /searches', async () => {
     const { http, get } = stubHttp();
 
     await new SearchClient(http).searchPlaces({
@@ -34,7 +34,7 @@ describe('SearchClient', () => {
     });
   });
 
-  it('다국어 검색은 g-searches를 부르고 lang을 붙인다', async () => {
+  it('calls g-searches with lang for multilingual search', async () => {
     const { http, get } = stubHttp();
 
     await new SearchClient(http).searchPlacesGlobal({ query: '판교역', lang: 'en', reqcount: 5 });
@@ -42,7 +42,7 @@ describe('SearchClient', () => {
     expect(get).toHaveBeenCalledWith('/g-searches', { query: '판교역', lang: 'en', reqcount: 5 });
   });
 
-  it('주변 카테고리 검색은 값을 그대로 전달한다', async () => {
+  it('passes nearby category search values through unchanged', async () => {
     const { http, get } = stubHttp();
     const params = { catecode: '100600', spopt: '2', x1: 127.1, y1: 37.4, radius: 500 } as const;
 
@@ -51,7 +51,7 @@ describe('SearchClient', () => {
     expect(get).toHaveBeenCalledWith('/nearby-category-searches', { ...params });
   });
 
-  it('최적 지점 검색은 좌표를 그대로 전달한다', async () => {
+  it('passes coordinates through unchanged for entry point search', async () => {
     const { http, get } = stubHttp();
 
     await new SearchClient(http).findOptimalPositions({ posX: 127.1, posY: 37.4, type: '0' });
@@ -65,7 +65,7 @@ describe('SearchClient', () => {
 });
 
 describe('GeocodingClient', () => {
-  it('GET /coordinates 로 파라미터를 그대로 전달한다', async () => {
+  it('passes parameters through unchanged to GET /coordinates', async () => {
     const { http, get } = stubHttp();
 
     await new GeocodingClient(http).geocodeAddress({
@@ -81,7 +81,7 @@ describe('GeocodingClient', () => {
     });
   });
 
-  it('GET /addresses 로 좌표를 그대로 전달한다', async () => {
+  it('passes coordinates through unchanged to GET /addresses', async () => {
     const { http, get } = stubHttp();
 
     await new GeocodingClient(http).reverseGeocode({ posX: 127.110762, posY: 37.402184 });
@@ -91,7 +91,7 @@ describe('GeocodingClient', () => {
 });
 
 describe('SpatialClient', () => {
-  it('POST /adminToPolygon 으로 본문을 보낸다', async () => {
+  it('sends the body via POST /adminToPolygon', async () => {
     const { http, post } = stubHttp();
 
     await new SpatialClient(http).getAdminBoundary({ query: '4113510900', mode: 3 });
@@ -109,7 +109,7 @@ describe('RouteClient', () => {
     endY: 37.49,
   } as const;
 
-  it('POST /route-normal 로 본문을 보내며 좌표계를 고정한다', async () => {
+  it('sends the body via POST /route-normal with a fixed coordinate system', async () => {
     const { http, post } = stubHttp();
 
     await new RouteClient(http).findRoute({ ...base });
@@ -117,7 +117,7 @@ describe('RouteClient', () => {
     expect(post).toHaveBeenCalledWith('/route-normal', { ...base, coordType: 'wgs84' });
   });
 
-  it('경유지 배열을 via1X/via1Y … 평평한 키로 펼친다', async () => {
+  it('flattens the waypoint array into via1X/via1Y … keys', async () => {
     const { http, post } = stubHttp();
 
     await new RouteClient(http).findRoute({
@@ -138,7 +138,7 @@ describe('RouteClient', () => {
     });
   });
 
-  it('경유지가 5개를 넘으면 호출 전에 거부한다', async () => {
+  it('rejects more than 5 waypoints before calling', async () => {
     const { http, post } = stubHttp();
     const vias = Array.from({ length: 6 }, (_, i) => ({ x: 127 + i, y: 37 + i }));
 
@@ -148,7 +148,7 @@ describe('RouteClient', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('예측 탐색은 route-time으로 시각 인자를 함께 보낸다', async () => {
+  it('sends time arguments to route-time for predicted routing', async () => {
     const { http, post } = stubHttp();
 
     await new RouteClient(http).findPredictedRoute({
@@ -177,7 +177,7 @@ describe('RouteClient', () => {
     );
   });
 
-  it('도보 경로는 좌표를 문자열로 바꾸고 경유지를 viaList로 보낸다', async () => {
+  it('converts coordinates to strings and sends waypoints as viaList for walking routes', async () => {
     const { http, post } = stubHttp();
 
     await new RouteClient(http).findPedestrianRoute({
@@ -201,7 +201,7 @@ describe('RouteClient', () => {
     });
   });
 
-  it('도보 경유지도 5개를 넘으면 거부한다', async () => {
+  it('rejects more than 5 walking waypoints too', async () => {
     const { http, post } = stubHttp();
     const vias = Array.from({ length: 6 }, (_, i) => ({ x: 127 + i, y: 37 + i }));
 
@@ -225,7 +225,7 @@ describe('OptimizeClient', () => {
     { x: 127.1, y: 37.36 },
   ];
 
-  it('POST /route-optimize-points-10 으로 좌표를 문자열로 보낸다', async () => {
+  it('sends coordinates as strings via POST /route-optimize-points-10', async () => {
     const { http, post } = stubHttp();
 
     await new OptimizeClient(http).optimizeWaypointOrder({
@@ -250,7 +250,7 @@ describe('OptimizeClient', () => {
     });
   });
 
-  it('경유지가 10곳을 넘으면 호출 전에 거부한다', async () => {
+  it('rejects more than 10 waypoints before calling', async () => {
     const { http, post } = stubHttp();
     const many = Array.from({ length: 11 }, (_, i) => ({ x: 127 + i, y: 37 + i }));
 
@@ -267,7 +267,7 @@ describe('MatrixClient', () => {
     { x: 127.12, y: 37.39 },
   ];
 
-  it('POST /route-distance-matrix 로 좌표를 posX/posY 문자열로 보낸다', async () => {
+  it('sends coordinates as posX/posY strings via POST /route-distance-matrix', async () => {
     const { http, post } = stubHttp();
 
     await new MatrixClient(http).getDistanceMatrix({
@@ -286,7 +286,7 @@ describe('MatrixClient', () => {
     });
   });
 
-  it('도착 지점이 없으면 dests를 보내지 않는다', async () => {
+  it('omits dests when there are no destinations', async () => {
     const { http, post } = stubHttp();
 
     await new MatrixClient(http).getDistanceMatrix({ points });
@@ -297,7 +297,7 @@ describe('MatrixClient', () => {
     );
   });
 
-  it('출발 지점이 2곳 미만이면 대안을 알려 주며 거부한다', async () => {
+  it('rejects fewer than 2 origins and suggests an alternative', async () => {
     const { http, post } = stubHttp();
 
     await expect(

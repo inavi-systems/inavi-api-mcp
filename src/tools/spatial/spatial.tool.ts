@@ -20,8 +20,9 @@ const inputSchema = {
     .min(1)
     .describe(
       'District code, or the FULL district name. ' +
-        'A code is safest and can come straight from reverse_geocode — legal_address.admcode or ' +
-        'adm_address.admcode. ' +
+        'A code is safest: copy admcode from a search_places, geocode_address or reverse_geocode ' +
+        'result (reverse_geocode: legal_address.admcode or adm_address.admcode). ' +
+        'Never type a code or name from memory — districts get renamed and recoded. ' +
         'NAME RULES: spell it out from the province down, and keep the district ' +
         'when the city has one. ' +
         '"경기도 성남시 분당구" works; "성남시 분당구" and "경기도 성남시" both fail with ' +
@@ -47,7 +48,7 @@ const inputSchema = {
 
 const LEVEL_MODE = { sido: 1, sigungu: 2, eupmyeondong: 3, ri: 4 } as const;
 
-/** 공간 검색 본문. `polygonlist`는 스펙 선언과 달리 배열이다 (실측). */
+/** Spatial search body. `polygonlist` is an array, unlike the spec's declaration (verified). */
 const boundaryDataSchema = openObject({
   count: opt.num('Number of districts found'),
   polygondata: z
@@ -84,6 +85,8 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
         'services. Returns the outline of a province, city, district, neighbourhood or village ' +
         'and draws it as a polygon. ' +
         'USAGE: only when the user asks for the BOUNDARY itself. ' +
+        'INPUT: pass the admcode from an earlier search or geocoding result; do not guess ' +
+        'district names or codes, which can change. If you have none, look the place up first. ' +
         'ALTERNATIVES: to learn which district a coordinate is in, reverse_geocode is enough and ' +
         'far cheaper — it already carries the district codes and names at every level. ' +
         'IMPORTANT: never call it automatically on a map click or as an intermediate lookup.',
@@ -91,16 +94,18 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
       outputSchema: dataEnvelopeOutputSchema(boundaryDataSchema, 'Administrative boundary'),
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
-    async ({ showMap, includeCoords, query, level }) => {
+    async (input) => {
+      const { showMap, includeCoords, query, level } = input;
       const raw = await spatialClient.getAdminBoundary({ query, mode: LEVEL_MODE[level] });
       const envelope = toDataEnvelope(raw, 'rename');
 
-      // 경계 좌표는 읍면동 하나에도 수백 개다. 기본은 응답에서 빼고 _meta로 템플릿에만 보낸다.
+      // Boundaries have hundreds of coordinates even for one neighborhood. By default they are
+      // removed from the response and sent only to the template (split-coords.ts).
       const { body, coords } = includeCoords
         ? { body: envelope, coords: undefined }
         : splitPolygonCoords(envelope);
 
-      return toolResult(body, { kind: 'boundary', showMap, polygonCoords: coords });
+      return toolResult(body, { input, kind: 'boundary', showMap, polygonCoords: coords });
     },
   );
 }

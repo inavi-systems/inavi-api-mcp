@@ -17,7 +17,7 @@ function pathsOf(envelope: DataEnvelope): { coords?: unknown }[] {
 }
 
 describe('splitPathCoords', () => {
-  it('좌표 배열만 떼어 내고 나머지 필드는 그대로 둔다', () => {
+  it('strips only coordinate arrays and keeps other fields', () => {
     const before = routeEnvelope();
     const { body, coords } = splitPathCoords(routeEnvelope());
 
@@ -26,13 +26,13 @@ describe('splitPathCoords', () => {
       expect(path).not.toHaveProperty('coords');
     });
 
-    // 구간별 교통 상황·거리는 모델이 답을 만드는 근거라 남긴다.
+    // Per-segment traffic and distance stay: the model builds its answer from them.
     expect(pathsOf(body)[0]).toMatchObject({
       traffic_color: (pathsOf(before)[0] as { traffic_color: string }).traffic_color,
       distance: (pathsOf(before)[0] as { distance: number }).distance,
     });
 
-    // 요약값도 그대로.
+    // Summary values stay as is too.
     expect(body.data).toMatchObject({
       distance: routeFixture.route.data.distance,
       spend_time: routeFixture.route.data.spend_time,
@@ -42,7 +42,7 @@ describe('splitPathCoords', () => {
     expect(coords).toBeDefined();
   });
 
-  it('떼어 낸 좌표를 paths와 같은 순서·같은 길이로 돌려준다', () => {
+  it('returns stripped coordinates in the same order and length as paths', () => {
     const before = routeEnvelope();
     const { coords } = splitPathCoords(routeEnvelope());
 
@@ -52,7 +52,7 @@ describe('splitPathCoords', () => {
     });
   });
 
-  it('원본을 건드리지 않는다', () => {
+  it('does not mutate the original', () => {
     const input = routeEnvelope();
     splitPathCoords(input);
 
@@ -60,7 +60,7 @@ describe('splitPathCoords', () => {
     expect(input).toEqual(routeEnvelope());
   });
 
-  it('응답을 그대로 되살릴 수 있다', () => {
+  it('can restore the response exactly', () => {
     const { body, coords } = splitPathCoords(routeEnvelope());
 
     const restored = structuredClone(body);
@@ -71,7 +71,7 @@ describe('splitPathCoords', () => {
     expect(restored).toEqual(routeEnvelope());
   });
 
-  it('도보 경로도 같은 구조라 그대로 처리된다', () => {
+  it('handles walking routes the same since they share the structure', () => {
     const envelope = toDataEnvelope(structuredClone(pedestrianFixture), 'unwrap');
     const { body, coords } = splitPathCoords(envelope);
 
@@ -80,11 +80,11 @@ describe('splitPathCoords', () => {
       expect(path).not.toHaveProperty('coords');
     });
 
-    // 스펙에 없지만 실제로 오는 값들이다. 자동차 렌더러가 그대로 쓸 수 있다.
+    // Not in the spec, but these values do arrive. The car renderer can use them as is.
     expect(pathsOf(body)[0]).toHaveProperty('traffic_color');
   });
 
-  it('경로 응답이 아니면 원본을 그대로 통과시킨다', () => {
+  it('passes through the original when it is not a route response', () => {
     const input = toDataEnvelope(structuredClone(searchFixture), 'rename');
     const { body, coords } = splitPathCoords(input);
 
@@ -92,7 +92,7 @@ describe('splitPathCoords', () => {
     expect(coords).toBeUndefined();
   });
 
-  it('뗄 좌표가 없으면 원본을 그대로 통과시킨다', () => {
+  it('passes through the original when there are no coordinates to strip', () => {
     const input = toDataEnvelope(
       { header: {}, route: { data: { paths: [{ traffic_color: '#06B010' }] } } },
       'unwrap',
@@ -103,7 +103,7 @@ describe('splitPathCoords', () => {
     expect(coords).toBeUndefined();
   });
 
-  it('모르는 모양이면 아무것도 하지 않는다', () => {
+  it('does nothing for an unknown shape', () => {
     for (const raw of [undefined, null, {}, { route: {} }, { route: { data: { paths: 3 } } }]) {
       const input = toDataEnvelope(raw, 'unwrap');
       const { body, coords } = splitPathCoords(input);
@@ -112,7 +112,7 @@ describe('splitPathCoords', () => {
     }
   });
 
-  it('대화에 실리는 양이 실제로 줄어든다', () => {
+  it('actually reduces the size sent to the conversation', () => {
     const { body } = splitPathCoords(routeEnvelope());
     expect(size(body)).toBeLessThan(size(routeEnvelope()) / 2);
   });
@@ -129,12 +129,12 @@ function polygonListsOf(envelope: DataEnvelope): { polygon?: unknown }[] {
 }
 
 describe('splitPolygonCoords', () => {
-  it('경계 좌표만 떼어 내고 개수 정보는 남긴다', () => {
+  it('strips only boundary coordinates and keeps count info', () => {
     const { body, coords } = splitPolygonCoords(polygonEnvelope());
 
     polygonListsOf(body).forEach((list) => {
       expect(list).not.toHaveProperty('polygon');
-      // count가 남아 모델이 규모를 알 수 있다.
+      // count remains, so the model can tell the size.
       expect(list).toHaveProperty('count');
     });
 
@@ -143,7 +143,7 @@ describe('splitPolygonCoords', () => {
     expect(coords?.[0]).toHaveLength(firstList?.count ?? 0);
   });
 
-  it('폴리곤 목록을 평탄하게 펼친 순서로 돌려준다', () => {
+  it('returns coordinates in flattened polygon list order', () => {
     const before = polygonListsOf(polygonEnvelope());
     const { coords } = splitPolygonCoords(polygonEnvelope());
 
@@ -152,7 +152,7 @@ describe('splitPolygonCoords', () => {
     });
   });
 
-  it('응답을 그대로 되살릴 수 있다', () => {
+  it('can restore the response exactly', () => {
     const { body, coords } = splitPolygonCoords(polygonEnvelope());
 
     const restored = structuredClone(body);
@@ -163,19 +163,19 @@ describe('splitPolygonCoords', () => {
     expect(restored).toEqual(polygonEnvelope());
   });
 
-  it('원본을 건드리지 않는다', () => {
+  it('does not mutate the original', () => {
     const input = polygonEnvelope();
     splitPolygonCoords(input);
 
     expect(input).toEqual(polygonEnvelope());
   });
 
-  it('대화에 실리는 양이 실제로 줄어든다', () => {
+  it('actually reduces the size sent to the conversation', () => {
     const { body } = splitPolygonCoords(polygonEnvelope());
     expect(size(body)).toBeLessThan(size(polygonEnvelope()) / 10);
   });
 
-  it('폴리곤 응답이 아니면 원본을 그대로 통과시킨다', () => {
+  it('passes through the original when it is not a polygon response', () => {
     const input = toDataEnvelope(structuredClone(searchFixture), 'rename');
     const { body, coords } = splitPolygonCoords(input);
 
@@ -183,8 +183,8 @@ describe('splitPolygonCoords', () => {
     expect(coords).toBeUndefined();
   });
 
-  it('polygonlist가 배열이 아니면 아무것도 하지 않는다', () => {
-    // 스펙은 객체로 선언한다. 그 모양이 실제로 오더라도 값을 잃지 않아야 한다.
+  it('does nothing when polygonlist is not an array', () => {
+    // The spec declares an object. If that shape actually arrives, no value may be lost.
     const input = toDataEnvelope(
       { header: {}, polygon: { polygondata: [{ polygonlist: { count: 1, polygon: [] } }] } },
       'rename',

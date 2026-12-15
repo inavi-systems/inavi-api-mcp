@@ -1,45 +1,48 @@
 import { registerMarkerPin } from '../panel/marker-link';
 import { PIN_COLORS, rgba } from '../map/map-colors';
 
-// 색은 한 곳에 모아 둔다 (map-colors.ts). 이 파일은 **모양**만 책임진다.
+// Colors live in one place (map-colors.ts). This file is responsible only for **shape**.
 export { PIN_COLORS };
 
 /**
- * 지도에 찍는 마커.
+ * Markers placed on the map.
  *
- * **모양은 하나로 통일하고 색만 바꾼다.** 결과 종류마다 점·번호 핀·SDK 기본 마커로
- * 갈렸을 때 같은 지도 위에서 문법이 섞여 보인다는 피드백을 받았다.
+ * **One unified shape; only the color changes.** When result kinds split into dots, numbered pins
+ * and SDK default markers, the visual grammar looked mixed on the same map.
  *
- * 생김새는 iNavi 자신의 지도(API 콘솔)를 따랐다 — 색을 채운 물방울에 흰 원을 얹고, 그 안에
- * 짧은 글자를 넣는다. 흰 테두리가 밝은 지도에서, 흰 속 원이 야간 지도에서 윤곽을 남긴다.
- * (기반 예제: marker-numbering)
+ * The look follows INAVI Maps' own pins: a filled drop with a white circle on top and
+ * short text inside. The white rim keeps the outline on light maps, the white inner circle on night
+ * maps. (Based on example: marker-numbering)
  */
 
 /**
- * **그림의 좌표계.** `PIN_DROP_PATH`가 이 칸 안에 그려져 있다 — 바꾸면 그림이 잘린다.
+ * **The drawing's coordinate space.** `PIN_DROP_PATH` is drawn within this box; changing it clips
+ * the art.
  *
- * 한 번 여기를 줄여 봤다가 핀이 작아지는 대신 **왼쪽 위만 남고 잘렸다**(실기 피드백).
- * `viewBox`는 그림이 사는 칸이고, 화면에 몇 px로 그릴지는 아래 `PIN_WIDTH`가 정한다.
+ * Shrinking this once did not shrink the pin; **only the top-left remained, clipped**. `viewBox` is
+ * the box the art lives in; the on-screen pixel size is set by `PIN_WIDTH`
+ * below.
  */
 const ART_WIDTH = 32;
 const ART_HEIGHT = 44;
 
 /**
- * 화면에 그릴 크기. 32×44로 그렸더니 결과가 수십 건일 때 지도가 핀으로 덮였다(실기 피드백).
- * **목록 배지도 이 크기를 따른다** (styles.css의 `.result-index`).
+ * On-screen size. At 32x44 the map was covered with pins when there were dozens of results. **List
+ * badges follow this size too** (`.result-index` in styles.css).
  */
 const PIN_WIDTH = 26;
 const PIN_HEIGHT = 36;
 
 /**
- * 마커 하나. `label`이 비면 흰 원만 남는다 — 하나뿐인 지점(리버스 지오코딩)에 쓴다.
+ * A single marker. If `label` is empty only the white circle remains; used for a lone point
+ * (reverse geocoding).
  *
- * 글자는 이미지가 아니라 DOM으로 얹는다. data URI 안의 글자는 글꼴을 못 찾아 깨진다.
+ * Text is overlaid as DOM, not as image. Text inside a data URI cannot find its font and breaks.
  */
 export function createPinElement(label: string, color: string): HTMLElement {
   const pin = document.createElement('div');
   pin.className = 'map-pin';
-  // 목록의 몇 번째 항목인지는 **만든 순서**로 맞춘다 (marker-link.ts).
+  // Which list item it is gets matched by **creation order** (marker-link.ts).
   registerMarkerPin(pin);
 
   const image = document.createElement('img');
@@ -49,7 +52,7 @@ export function createPinElement(label: string, color: string): HTMLElement {
   if (label) {
     const text = document.createElement('span');
     text.textContent = label;
-    // 글자는 흰 원 안에 앉으므로 핀과 같은 색이어야 읽힌다.
+    // Text sits inside the white circle, so it must be the pin's color to be readable.
     text.style.color = color;
     if (label.length > 1) text.classList.add('small-text');
     pin.append(text);
@@ -58,18 +61,18 @@ export function createPinElement(label: string, color: string): HTMLElement {
 }
 
 /**
- * 클러스터 풍선 아이콘.
+ * Cluster bubble icon.
  *
- * **반드시 `data:image/png;base64`여야 한다.** `ClusterStyle.icons[].url`은 SDK가
- * `setAttribute('style', 'background-image:url(...)')`로 인라인 스타일에 끼워 넣는데,
- * 퍼센트 인코딩한 SVG data URI를 주면 그림이 뜨지 않고 **개수 숫자만 남는다**(실기 확인).
- * SDK 자신의 기본 아이콘도 base64 PNG 스프라이트다 — 같은 형식으로 맞춘다.
+ * **Must be `data:image/png;base64`.** The SDK inserts `ClusterStyle.icons[].url` into an inline
+ * style via `setAttribute('style', 'background-image:url(...)')`, and a percent-encoded
+ * SVG data URI shows no image, **leaving only the count number**.
+ * The SDK's own default icons are base64 PNG sprites too, so we match that format.
  *
- * 생김새는 iNavi 지도의 클러스터를 따랐다 — **색을 채운 속 원 + 바깥으로 흐려지는 후광**.
- * 흰 테를 두르고 크기만 달리했더니 "뭉쳐 있다"는 느낌이 나지 않았다(실기 피드백).
+ * The look follows iNavi map clusters: **a filled inner circle plus a halo fading outward**.
+ * A white rim with only varying sizes did not feel "clustered".
  *
- * 캔버스를 쓸 수 없으면(테스트 환경 등) `undefined`를 돌려주고, 부르는 쪽이 SDK 기본
- * 풍선으로 물러난다. 그림을 못 만들었다고 마커까지 잃을 이유는 없다.
+ * If canvas is unavailable (test environments, etc.) it returns `undefined` and the caller falls
+ * back to the SDK default bubble. Failing to draw is no reason to lose the markers too.
  */
 export function clusterIconDataUri(size: number, color: string): string | undefined {
   try {
@@ -83,8 +86,8 @@ export function clusterIconDataUri(size: number, color: string): string | undefi
     const half = size / 2;
     const core = half * CORE_RATIO;
 
-    // 후광 — 속에서 바깥으로 가며 **투명해진다.** 테를 두르는 대신 이렇게 흐려 놓아야
-    // 지도 위에 뭉쳐 있는 덩어리처럼 보인다 (iNavi 지도의 클러스터와 같은 문법).
+    // Halo: **turns transparent** from inside outward. Blurring like this instead of a rim makes it
+    // look like a clump on the map (same visual grammar as iNavi map clusters).
     const halo = context.createRadialGradient(half, half, core * 0.9, half, half, half);
     halo.addColorStop(0, rgba(color, 0.55));
     halo.addColorStop(0.45, rgba(color, 0.22));
@@ -92,7 +95,7 @@ export function clusterIconDataUri(size: number, color: string): string | undefi
     context.fillStyle = halo;
     context.fillRect(0, 0, size, size);
 
-    // 속 — 숫자가 올라앉는 자리. 흰 테는 두르지 않는다. 후광과 경계가 생겨 따로 논다.
+    // Inner circle: where the number sits. No white rim; it would create an edge against the halo.
     context.beginPath();
     context.arc(half, half, core, 0, Math.PI * 2);
     context.fillStyle = color;
@@ -104,26 +107,26 @@ export function clusterIconDataUri(size: number, color: string): string | undefi
   }
 }
 
-/** 아이콘 전체 크기 대비 **속 원**의 지름 비율. 나머지는 흐려지는 후광이 쓴다. */
+/** Diameter of the **inner circle** relative to the full icon size. The halo uses the rest. */
 const CORE_RATIO = 0.5;
 
 /**
- * 물방울 윤곽. **핀 모양의 단일 출처다.**
+ * Drop outline. **The single source of the pin shape.**
  *
- * 목록의 순번 배지도 `pinSvgDataUri`가 만든 같은 그림을 깐다 (render/result.ts).
- * 비율은 `ART_WIDTH`:`ART_HEIGHT` = 32:44 — 배지 크기도 이 비율을 지켜야 한다.
- * 안 그러면 같은 모양인데 뚱뚱해 보인다(실기 피드백).
+ * List index badges also use the same art made by `pinSvgDataUri` (render/result.ts).
+ * The ratio is `ART_WIDTH`:`ART_HEIGHT` = 32:44; badge sizes must keep this ratio too.
+ * Otherwise the same shape looks fat.
  */
 const PIN_DROP_PATH =
   'M16 1.5C8.5 1.5 2.5 7.5 2.5 15c0 9.6 13.5 27.5 13.5 27.5S29.5 24.6 29.5 15' +
   'C29.5 7.5 23.5 1.5 16 1.5z';
 
 /**
- * SVG 한 겹. **속성은 큰따옴표로 적는다.**
+ * One SVG layer. **Attributes use double quotes.**
  *
- * `encodeURIComponent`는 작은따옴표를 **인코딩하지 않는다.** 작은따옴표로 적으면 data URI에
- * 생따옴표가 남아, CSS의 따옴표 없는 `url(...)` 안에서 값이 통째로 무시된다
- * (실기에서 배지 그림이 아예 사라졌다). 큰따옴표는 `%22`로 인코딩돼 안전하다.
+ * `encodeURIComponent` **does not encode single quotes.** With single quotes, raw quotes remain in
+ * the data URI, and inside CSS's unquoted `url(...)` the whole value is ignored
+ * (the badge art vanished entirely). Double quotes encode to `%22` and are safe.
  */
 function pinSvg(body: string): string {
   return (
@@ -133,8 +136,8 @@ function pinSvg(body: string): string {
 }
 
 /**
- * 핀 그림. 색마다 **한 번만** 만들어 둔다 — 목록이 줄마다 같은 문자열을 쓰므로,
- * 결과 100건이면 같은 것을 100번 만들게 된다.
+ * Pin art. Built **only once** per color: the list uses the same string on every row,
+ * so 100 results would build the same thing 100 times.
  */
 const pinArtCache = new Map<string, string>();
 
@@ -152,19 +155,21 @@ export function pinSvgDataUri(color: string): string {
 }
 
 /**
- * 진입 방향 화살표. **차량 진입 지점은 핀 대신 이 그림을 쓴다.**
+ * Entry direction arrow. **Vehicle entry points use this art instead of a pin.**
  *
- * 번호 핀 위에 화살표를 얹었더니 **둘이 한자리에 같이 있는 것이 어색했다**(실기 피드백).
- * 진입 지점이 말하는 것은 "여기, 이 방향"뿐이라 순번 핀이 할 일이 없다.
+ * An arrow on top of a numbered pin **looked awkward with both in one spot**.
+ * An entry point says only "here, this direction", so an index pin has nothing to do.
  *
- * 모양만 바꾸고 **문법은 핀과 같이 간다** — 색을 채우고 흰 테를 두른다. 그래야 같은 지도
- * 위에서 두 가지 그림이 따로 놀지 않는다.
+ * Only the shape changes; **the grammar matches the pin**: filled color with a white rim. That
+ * keeps the two kinds of art from clashing on the same map.
  *
- * 위(정북)를 보는 그림이다. 회전은 부르는 쪽이 건다 (render/entry-points.ts).
+ * The art points up (north). The caller applies rotation (render/entry-points.ts).
  */
 const ARROW_SIZE = 34;
 
-/** 끝이 뾰족하고 아래가 파인 길잡이 화살표. 꼬리가 파여 있어야 방향이 한눈에 읽힌다. */
+/**
+ * A pointed guide arrow with a notched tail. The notch makes the direction readable at a glance.
+ */
 const ARROW_PATH = 'M17 2.5 29.5 29.5 17 23 4.5 29.5Z';
 
 const arrowArtCache = new Map<string, string>();

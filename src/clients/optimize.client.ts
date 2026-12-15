@@ -1,11 +1,11 @@
 import { inaviHttpClient, type INaviHttpClient } from '@/clients/inavi-http.client';
 import type { INaviRouteResponse } from '@/types/inavi-api.types';
 
-/** `POST /route-optimize-points-10` 요청 본문. */
+/** `POST /route-optimize-points-10` request body. */
 export interface OptimizeWaypointOrderParams {
-  /** 0=출발지 고정, 1=도착지 고정, 2=출-도착지 고정. */
+  /** 0=fixed origin, 1=fixed destination, 2=fixed origin and destination. */
   routeType: 0 | 1 | 2;
-  /** 순서를 정할 경유지 목록. 최대 10곳. */
+  /** Waypoints to order. Up to 10. */
   vias: { x: number; y: number }[];
   startX?: number;
   startY?: number;
@@ -15,17 +15,18 @@ export interface OptimizeWaypointOrderParams {
 
 const MAX_VIA_COUNT = 10;
 
-/** 최적화 계열. */
+/** Optimization APIs. */
 export class OptimizeClient {
   constructor(private readonly http: INaviHttpClient = inaviHttpClient) {}
 
   /**
-   * TSP — 경유지 방문 순서를 최적화해 전체 이동거리를 최소화한다.
+   * TSP: optimizes the waypoint visiting order to minimize total travel distance.
    *
-   * ⚠️ 무료 요금제의 일 호출 한도가 10건이다.
+   * ⚠️ The free plan allows only 10 calls per day.
    *
-   * 엔드포인트가 10/30/50/100 네 가지인데 **10만 쓴다.** 한도가 같은 수준이라 더 큰 것을 둘
-   * 실익이 없다. 응답은 순서와 구간별 거리·시간뿐이고 좌표가 없어 매우 가볍다(약 0.5KB).
+   * There are four endpoints (10/30/50/100) but **only 10 is used.** Quotas are at the same level,
+   * so keeping the larger ones gains nothing. The response holds only the order and per-leg
+   * distance/time with no coordinates, so it is very light (about 0.5 KB).
    */
   async optimizeWaypointOrder(params: OptimizeWaypointOrderParams): Promise<INaviRouteResponse> {
     const { vias, ...rest } = params;

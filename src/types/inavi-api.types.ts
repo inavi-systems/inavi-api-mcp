@@ -1,15 +1,15 @@
 /**
- * iNavi Maps Open API 공통 타입.
+ * Shared types for the iNavi Maps Open API.
  *
- * 클라이언트 계층은 iNavi 응답을 그대로 받아 넘긴다(봉투 통일·절삭은 도구 계층의 일이다).
- * 그래서 본문은 **최상위 봉투 키만** 고정하고
- * 나머지는 `unknown`으로 둔다. 모델에게 나갈 응답의 구조 선언은 도구 쪽
- * `outputSchema`가 맡는다.
+ * The client layer passes iNavi responses through as is (normalizing envelopes and truncation
+ * belong to the tool layer). So only the **top-level envelope keys** of the body are fixed and
+ * the rest is left as `unknown`. The tools' `outputSchema` declares the shape of responses sent
+ * to the model.
  *
- * 봉투 키가 API마다 다른 것이 곧 `EnvelopeShape`의 근거다 (`tools/common/envelope.ts`).
+ * Envelope keys differ per API, which is why `EnvelopeShape` exists (`tools/common/envelope.ts`).
  */
 
-/** 모든 iNavi 응답에 붙는 헤더. 실패해도 HTTP 200으로 오므로 이 값을 반드시 확인해야 한다. */
+/** Header on every iNavi response. Failures also arrive as HTTP 200, so always check this. */
 export interface INaviResponseHeader {
   isSuccessful: boolean;
   resultCode: number;
@@ -21,51 +21,54 @@ export interface INaviBaseResponse {
   [key: string]: unknown;
 }
 
-/** 통합 검색 (`GET /searches`) · 다국어 통합 검색 (`GET /g-searches`) */
+/** Unified search (`GET /searches`) and multilingual unified search (`GET /g-searches`) */
 export interface INaviSearchResponse extends INaviBaseResponse {
   search?: Record<string, unknown>;
 }
 
-/** 주변 카테고리 검색 (`GET /nearby-category-searches`) */
+/** Nearby category search (`GET /nearby-category-searches`) */
 export interface INaviNearbyCategoryResponse extends INaviBaseResponse {
   cate?: Record<string, unknown>;
 }
 
-/** 최적 지점 검색 (`GET /optimal-position-searches`). 유일하게 본문 키가 이미 `data`다. */
+/**
+ * Optimal position search (`GET /optimal-position-searches`). The only one whose body key is
+ * already `data`.
+ */
 export interface INaviOptimalPositionResponse extends INaviBaseResponse {
   data?: Record<string, unknown>;
 }
 
-/** 지오코딩 (`GET /coordinates`) */
+/** Geocoding (`GET /coordinates`) */
 export interface INaviGeocodeResponse extends INaviBaseResponse {
   address?: Record<string, unknown>;
 }
 
-/** 리버스 지오코딩 (`GET /addresses`) */
+/** Reverse geocoding (`GET /addresses`) */
 export interface INaviReverseGeocodeResponse extends INaviBaseResponse {
-  /** 결과가 없으면 이 키 자체가 오지 않는다 (바다 위 좌표 등). */
+  /** Omitted entirely when there is no result (e.g. coordinates over the sea). */
   location?: Record<string, unknown>;
 }
 
-/** 공간 검색 (`POST /adminToPolygon`) */
+/** Spatial search (`POST /adminToPolygon`) */
 export interface INaviPolygonResponse extends INaviBaseResponse {
   polygon?: Record<string, unknown>;
 }
 
 /**
- * 경로 계열 응답. 본문이 `route.data`로 **두 겹**이다.
+ * Route responses. The body is nested **two levels deep** as `route.data`.
  *
- * 자동차(`route-normal`) · 예측(`route-time`) · 도보/PM(`route-pedestrian`) ·
- * TSP(`route-optimize-points-10`)가 모두 이 모양이다.
+ * Car (`route-normal`), predicted (`route-time`), walking/PM (`route-pedestrian`) and
+ * TSP (`route-optimize-points-10`) all share this shape.
  */
 export interface INaviRouteResponse extends INaviBaseResponse {
   route?: { data?: Record<string, unknown> };
 }
 
 /**
- * RDM (`POST /route-distance-matrix`). **본문 래퍼 키가 없다.**
+ * RDM (`POST /route-distance-matrix`). **No body wrapper key.**
  *
- * `{ header, mode, origins, destinations, rows }`로 평평하게 온다. 이런 봉투는 RDM뿐이다.
+ * Arrives flat as `{ header, mode, origins, destinations, rows }`. RDM is the only such envelope.
  */
 export interface INaviDistanceMatrixResponse extends INaviBaseResponse {
   mode?: string;
@@ -74,5 +77,5 @@ export interface INaviDistanceMatrixResponse extends INaviBaseResponse {
   rows?: unknown[];
 }
 
-/** 쿼리스트링으로 나갈 수 있는 값. `undefined`는 전송에서 제외된다. */
+/** Values that can go into a query string. `undefined` is left out of the request. */
 export type QueryValue = string | number | boolean | undefined;

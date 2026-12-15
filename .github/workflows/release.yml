@@ -22,7 +22,7 @@ jobs:
 
     permissions:
       contents: write
-      id-token: write # npm Trusted Publishing과 MCP Registry 로그인 둘 다 OIDC다 — 토큰 시크릿이 없다
+      id-token: write # npm Trusted Publishing and MCP Registry login both use OIDC; no token secret
 
     steps:
       - name: Checkout code
@@ -35,17 +35,17 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           cache: 'npm'
 
-      # Trusted Publishing은 npm CLI 11.5.1 이상이 필요하다. Node 22에 딸린 npm은 10.x다.
+      # Trusted Publishing needs npm CLI 11.5.1+. Node 22 ships npm 10.x.
       - name: Upgrade npm for Trusted Publishing
         run: npm install -g npm@^11.5.1
 
       - name: Install dependencies
         run: npm ci
 
-      # prepublishOnly와 같은 검사를 버전을 올리기 전에 돌린다. 버전 커밋을 main에 올린 뒤에
-      # 실패하면 그 버전은 "none"으로만 복구할 수 있다. publish는 아래에서 --ignore-scripts로
-      # 부르므로 같은 검사가 두 번 돌지 않는다. 서버는 버전을 런타임에 package.json에서
-      # 읽으므로(src/server.ts) 버전을 올리기 전에 빌드해도 결과물이 같다.
+      # Run the prepublishOnly checks before bumping the version. If they failed after the
+      # version commit hit main, only a "none" rerun could recover. publish below uses
+      # --ignore-scripts so the checks do not run twice. The server reads its version from
+      # package.json at runtime (src/server.ts), so building before the bump is equivalent.
       - name: Lint, type check, test, build
         run: |
           npm run lint
@@ -59,8 +59,8 @@ jobs:
       # Skipped for "none", which publishes the version already committed on main.
       # That is the recovery path: a step after the version push can fail, and
       # re-running a bump would strand the half-released version behind a new one.
-      # npm version은 커밋과 태그 vX.Y.Z를 함께 만든다. "version" 훅(scripts/sync-version.mjs)이
-      # server.json의 버전을 맞춰 같은 커밋에 넣는다.
+      # npm version creates the commit and tag vX.Y.Z. The "version" hook
+      # (scripts/sync-version.mjs) syncs server.json into the same commit.
       - name: Bump version
         if: inputs.version-type != 'none'
         run: |
@@ -93,8 +93,8 @@ jobs:
             echo "published=false" >> $GITHUB_OUTPUT
           fi
 
-      # 인증은 npm에 등록한 Trusted Publisher(이 저장소 + release.yml)가 OIDC로 한다.
-      # 저장소가 private이라 provenance는 붙지 않는다 — npm이 공개 저장소에만 만든다.
+      # Auth is via OIDC using the Trusted Publisher registered on npm (this repo + release.yml).
+      # Public repo + Trusted Publishing: npm attaches provenance automatically.
       - name: Publish to npm
         if: steps.npm-state.outputs.published != 'true'
         run: npm publish --ignore-scripts
@@ -116,9 +116,9 @@ jobs:
           echo "::error::${{ steps.version.outputs.version }} did not become latest on npm within 10 minutes"
           exit 1
 
-      # 공식 MCP Registry에 등록한다. Registry는 npm 패키지의 mcpName이 server.json의 name과
-      # 같은지 보므로 npm 반영을 기다린 뒤에 돈다. 로그인은 GitHub OIDC라 io.github.inavi-systems/*
-      # 이름만 쓸 수 있다. "none" 재실행에서 이미 등록된 버전이면 건너뛴다.
+      # Publish to the official MCP Registry. It checks that the npm package mcpName matches
+      # server.json name, so run after npm propagates. GitHub OIDC login only allows
+      # io.github.inavi-systems/* names. A "none" rerun skips an already-published version.
       - name: Check whether the version is already on the MCP Registry
         id: registry-state
         run: |

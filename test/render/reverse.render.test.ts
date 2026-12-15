@@ -9,23 +9,24 @@ import { createFakeInavi } from './fake-inavi';
 const payload = enveloped(reverseFixture, 'rename');
 
 describe('detectKind', () => {
-  it('리버스 지오코딩 응답을 location으로 가린다', () => {
+  it('identifies a reverse geocoding response by location', () => {
     expect(detectKind(meta('reverse'))).toBe('reverse');
   });
 
-  it('결과가 없으면 판별하지 못한다', () => {
-    // 국내 육지 밖 좌표에서는 location 키 자체가 오지 않는다. 실측으로 확인했다.
+  it('cannot identify it when there are no results', () => {
+    // For coordinates off land in South Korea, the location key is absent. Verified by real
+    // calls.
     expect(detectKind({})).toBeUndefined();
   });
 });
 
 describe('describeLocation', () => {
-  it('건물명이 있으면 건물명을 쓴다', () => {
+  it('uses the building name when present', () => {
     expect(describeLocation(readLocationAdm(payload.data))).toBe('삼환하이펙스A동');
   });
 
-  it('건물명이 비어 있으면 도로명 주소로 대신한다', () => {
-    // 판교역 지하처럼 건물명이 빈 문자열로 오는 지점이 있다.
+  it('falls back to the road-name address when the building name is empty', () => {
+    // Some points, like underground at 판교역, come with an empty building name.
     const name = describeLocation({
       bldname: '',
       roadname: '경기도 성남시 분당구 판교역로',
@@ -37,36 +38,37 @@ describe('describeLocation', () => {
     expect(name).toBe('경기도 성남시 분당구 판교역로 지하160');
   });
 
-  it('도로명도 없으면 지번 주소로 대신한다', () => {
+  it('falls back to the lot-number address when there is no road name either', () => {
     expect(describeLocation({ address: '경기도 성남시', jibun: '1' })).toBe('경기도 성남시 1');
   });
 
-  it('아무것도 없으면 빈 문자열', () => {
+  it('empty string when nothing is available', () => {
     expect(describeLocation(undefined)).toBe('');
     expect(describeLocation({})).toBe('');
   });
 });
 
-describe('renderReverse (실제 iNavi 리버스 지오코딩 응답 기준)', () => {
-  it('매칭된 주소 지점에 마커를 하나 찍는다', () => {
+describe('renderReverse (based on a real iNavi reverse geocoding response)', () => {
+  it('pins one marker at the matched address point', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const result = renderReverse(inavi, map, payload);
 
     expect(markers).toHaveLength(1);
-    // 요청한 좌표가 아니라 응답의 좌표를 쓴다. 매칭된 주소 지점이라 미세하게 다르다.
+    // Use the response's coordinates, not the requested ones. They are the matched address
+    // point and differ slightly.
     expect(markers[0]?.position).toEqual([127.11046759, 37.40210215]);
     expect(markers[0]?.title).toBe('삼환하이펙스A동');
     expect(result.coordinates).toHaveLength(1);
   });
 
-  it('요약에 지점 이름을 쓴다', () => {
+  it('puts the point name in the summary', () => {
     const { inavi, map } = createFakeInavi();
 
     expect(renderReverse(inavi, map, payload).summary).toBe('삼환하이펙스A동');
   });
 
-  it('건물명·도로명·지번·우편번호·좌표를 목록에 담는다', () => {
+  it('lists building name, road-name and lot-number addresses, postal code and coordinates', () => {
     const { inavi, map } = createFakeInavi();
 
     const { listHtml } = renderReverse(inavi, map, payload);
@@ -79,7 +81,7 @@ describe('renderReverse (실제 iNavi 리버스 지오코딩 응답 기준)', ()
     expect(listHtml).toContain('127.110468, 37.402102');
   });
 
-  it('결과가 없으면 마커를 찍지 않고 그대로 알린다', () => {
+  it('reports as-is without a marker when there are no results', () => {
     const { inavi, map, markers } = createFakeInavi();
 
     const result = renderReverse(inavi, map, { data: {} });

@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - dev-release
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -35,11 +36,14 @@ jobs:
       - name: Run lint
         run: npm run lint
 
-      # 실제 API Key가 필요 없다 — test/setup/env.ts가 가짜 값을 넣는다.
+      - name: Check formatting
+        run: npm run format:check
+
+      # No real API key needed; test/setup/env.ts sets a fake value.
       - name: Run tests
         run: npm test
 
-      # build:ui(Vite → public/ui/map.html)가 build:server보다 먼저 돈다.
+      # build:ui (Vite -> public/ui/map.html) runs before build:server.
       - name: Build
         run: npm run build
 

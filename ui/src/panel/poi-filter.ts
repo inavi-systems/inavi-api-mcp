@@ -1,16 +1,16 @@
 import type { ToolPayload } from '../shared/payload';
 
 /**
- * 검색 결과를 분류로 거른다. **서버도 모델도 부르지 않는다** — 받아 둔 것만 다시 그린다.
+ * Filters search results by category. **Calls neither the server nor the model**: only redraws.
  *
- * 거리 필터는 넣지 않았다. 응답의 `distance`는 **기준점이 있는 검색에서만** 채워지고
- * (`spopt=1`/`2`), 대화에서 모델이 처음 부르는 키워드 검색에서는 전부 `0`으로 온다(실측).
+ * There is no distance filter. The response's `distance` is filled **only for searches with a
+ * reference point** (`spopt=1`/`2`); the model's first keyword search returns all `0` (measured).
  */
 
-/** 아무것도 거르지 않는 상태. 드롭다운의 "전체"에 해당한다. */
+/** State that filters nothing. Matches "all" in the dropdown. */
 export const ALL_CATEGORIES = '';
 
-/** 결과에 실제로 등장한 분류만 추린다. 없는 분류를 고르게 두지 않는다. */
+/** Keeps only categories that actually appear in the results. No picking absent categories. */
 export function listPoiCategories(payload: ToolPayload | undefined): string[] {
   const names = new Set<string>();
   for (const poi of payload?.data?.poi ?? []) {
@@ -21,10 +21,10 @@ export function listPoiCategories(payload: ToolPayload | undefined): string[] {
 }
 
 /**
- * 고른 분류만 남긴 결과를 새로 만든다. 원본은 건드리지 않는다.
+ * Builds a new result with only the picked category. The original is untouched.
  *
- * 걸러 낼 것이 없으면 원본을 그대로 돌려준다 — 지도를 다시 그릴 때 같은 객체인지로
- * 필터 유지 여부를 판단하기 때문에(render-host) 불필요한 새 객체를 만들지 않는다.
+ * With nothing to filter, returns the original as-is: redraws decide whether to keep the filter
+ * by object identity (render-host), so no needless new object is made.
  */
 export function filterPoiByCategory(
   payload: ToolPayload | undefined,
@@ -38,8 +38,8 @@ export function filterPoiByCategory(
   const kept = poi.filter((item) => item.catename?.trim() === category);
   if (kept.length === poi.length) return payload;
 
-  // **건수는 손대지 않는다.** 요약은 `장소 4건 · 전체 19건`처럼 거른 수와 원본 수를 함께
-  // 적어(render/search.ts의 `buildSummary`) "19건 중 4건을 보는 중"을 말한다. 여기서
-  // 건수까지 줄이면 그 짝이 깨진다.
+  // **Counts are left alone.** The summary shows filtered and original counts together, like
+  // "4 places / 19 total" (`buildSummary` in render/search.ts), meaning "viewing 4 of 19".
+  // Reducing the count here would break that pairing.
   return { ...payload, data: { ...payload.data, poi: kept } };
 }

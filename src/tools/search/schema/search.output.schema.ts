@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { openObject, opt } from '@/tools/common/schema/inavi-response.schema';
 import { globalAdmSchema, globalPoiSchema, poiSchema } from '@/tools/common/schema/poi.schema';
 
-/** 통합 검색 본문. POI 목록과 주소 목록이 함께 올 수 있다. */
+/** Unified search body. A POI list and an address list may come together. */
 export const searchDataSchema = openObject({
   type: opt.num('Search type. 1=direct, 2=related. Korean searches only'),
   lang: opt.str('Result language. Non-Korean searches only'),
@@ -24,14 +24,14 @@ export const searchDataSchema = openObject({
     ),
 }).describe('Place and address search results');
 
-/** 주변 카테고리 검색 본문. `poi[]`가 통합 검색과 완전히 같은 38개 필드다. */
+/** Nearby category search body. `poi[]` has exactly the same 38 fields as unified search. */
 export const nearbyCategoryDataSchema = openObject({
   totalcount: opt.num('Total number of matches'),
   count: opt.num('Number of results in this response'),
   poi: z.array(poiSchema).optional().describe('Places belonging to the requested category'),
 }).describe('Nearby category search results');
 
-/** 최적 지점 검색 본문. 좌표가 **문자열이 아니라 숫자**다. */
+/** Optimal position search body. Coordinates are **numbers, not strings**. */
 export const optimalPositionDataSchema = openObject({
   count: opt.num('Number of entry points found'),
   entrypoints: z

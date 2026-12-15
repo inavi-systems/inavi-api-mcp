@@ -15,12 +15,14 @@ import { registerOptimizeWaypointOrderTool } from '@/tools/optimize/optimize.too
 import { registerGetDistanceMatrixTool } from '@/tools/matrix/matrix.tool';
 
 /**
- * 모델이 읽는 문자열의 규격을 지킨다 (설계 1.10).
+ * Enforces the rules for strings the model reads.
  *
- * **영문으로 쓴다.** 모델에 학습된 영문 자료가 훨씬 많아 도구 선택과 지시 준수가 더 정확하다.
- * 한국 지명·분류명처럼 **값 자체가 한국어인 예시**는 허용한다 — "편의점"이 그 경우다.
+ * **Write in English.** The model has far more English training data, so tool choice and
+ * instruction following are more accurate. **Examples whose value is itself Korean**, such as
+ * Korean place or category names, are allowed: "편의점" is one.
  *
- * **"국내"처럼 어느 나라인지 모호한 말을 쓰지 않는다.** 모델에게는 기준이 없다.
+ * **Do not use words like "국내" (domestic) that leave the country ambiguous.** The model has no
+ * frame of reference.
  */
 interface RegisteredTool {
   title?: string;
@@ -31,7 +33,7 @@ interface RegisteredTool {
 const tools = new Map<string, RegisteredTool>();
 
 beforeAll(() => {
-  // registerTool을 가로채 선언만 거둔다. 핸들러는 부르지 않는다.
+  // Intercepts registerTool to collect only the declarations. Handlers are never called.
   const server = {
     registerTool: (name: string, config: RegisteredTool) => {
       tools.set(name, config);
@@ -52,17 +54,20 @@ beforeAll(() => {
   registerGetDistanceMatrixTool(server);
 });
 
-/** 설명문 안의 한국어 예시는 따옴표 안에 둔다. 그 바깥에 한글이 있으면 번역이 덜 된 것이다. */
+/**
+ * Korean examples in descriptions go inside quotes. Hangul outside quotes means an unfinished
+ * translation.
+ */
 function outsideQuotes(text: string): string {
   return text.replace(/"[^"]*"/g, '""').replace(/「[^」]*」/g, '');
 }
 
-describe('도구 선언 규격 (설계 1.10)', () => {
-  it('모델에게 보이는 도구 11종이 모두 등록된다', () => {
+describe('tool declaration spec', () => {
+  it('registers all 11 model-visible tools', () => {
     expect(tools.size).toBe(11);
   });
 
-  it('제목과 설명이 영문이다', () => {
+  it('titles and descriptions are in English', () => {
     for (const [name, tool] of tools) {
       expect(tool.title, `${name}.title`).toBeDefined();
       expect(outsideQuotes(tool.title ?? ''), `${name}.title`).not.toMatch(/[가-힣]/);
@@ -70,7 +75,7 @@ describe('도구 선언 규격 (설계 1.10)', () => {
     }
   });
 
-  it('인자 설명도 영문이다', () => {
+  it('argument descriptions are in English too', () => {
     for (const [name, tool] of tools) {
       for (const [field, schema] of Object.entries(tool.inputSchema ?? {})) {
         const description = (schema as { description?: string }).description ?? '';
@@ -79,32 +84,33 @@ describe('도구 선언 규격 (설계 1.10)', () => {
     }
   });
 
-  it('어느 나라인지 모호한 말을 쓰지 않는다', () => {
-    // "국내"는 모델에게 기준이 없다. 지리적 범위는 South Korea로 못박는다.
+  it('avoids wording that leaves the country ambiguous', () => {
+    // "국내" gives the model no frame of reference. Pin the scope down as South Korea.
     for (const [name, tool] of tools) {
       const text = `${tool.title ?? ''} ${tool.description ?? ''}`;
       expect(text, `${name}`).not.toMatch(/국내|domestic\b/i);
     }
   });
 
-  it('지리적 범위를 밝힌다', () => {
-    // 이 서버는 한국만 다룬다. 제목이나 설명 어딘가에서 그 사실이 드러나야 한다.
+  it('states the geographic scope', () => {
+    // This server covers Korea only. The title or description must say so somewhere.
     for (const [name, tool] of tools) {
       const text = `${tool.title ?? ''} ${tool.description ?? ''}`;
       expect(text, `${name}`).toMatch(/South Korea|Korean/);
     }
   });
 
-  it('설명문이 분량 규격 안에 있다', () => {
-    // 도구가 11종이라 설명문 총량이 곧 비용이다. 길어지면 먼저 ALTERNATIVES를 줄인다.
+  it('descriptions stay within the length limit', () => {
+    // With 11 tools, total description length is a direct cost. If too long, trim
+    // ALTERNATIVES first.
     for (const [name, tool] of tools) {
       expect((tool.description ?? '').length, `${name}.description`).toBeLessThanOrEqual(700);
     }
   });
 
-  it('다른 도구를 언제 쓸지 알려 준다', () => {
-    // 도구가 11종이라 "언제 다른 것을 쓰는가"가 설명의 핵심이다 (설계 1.10).
-    // 대안이 없는 로컬 조회 도구만 예외다.
+  it('says when to use another tool', () => {
+    // With 11 tools, "when to use another one" is the core of a description.
+    // Only local lookup tools with no alternative are exempt.
     for (const [name, tool] of tools) {
       if (name === 'lookup_category_code') continue;
       expect(tool.description, `${name}`).toMatch(/ALTERNATIVES|USE THIS BEFORE/);

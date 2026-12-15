@@ -2,11 +2,12 @@ import type { RouteTimeSlot, ToolPayloadData } from '../shared/payload';
 import { formatDuration } from '../shared/dom';
 
 /**
- * 경로 예측 탐색의 후보 시각(`times[]`)을 사이드바 줄로 옮긴다. 실시간 탐색에는 없어 빈 배열.
+ * Turns candidate times (`times[]`) from predicted route search into sidebar rows. Empty for
+ * real-time search.
  *
- * **`Date`를 거치지 않는다.** 템플릿은 브라우저에서 돌아 그 기기의 시간대를 쓰므로,
- * `new Date(iso).getHours()`는 보는 사람 위치에 따라 달라진다. 서버가 한국 시각으로
- * 못박아 보내니(`src/tools/route/kst-time.ts`) 문자열에서 그대로 읽는다.
+ * **No `Date`.** The template runs in the browser on that device's time zone, so
+ * `new Date(iso).getHours()` varies with the viewer's location. The server pins times to Korea
+ * time (`src/tools/route/kst-time.ts`), so read them straight from the string.
  */
 const ISO_PARTS = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/;
 
@@ -16,7 +17,8 @@ export function predictedTimeRows(data: ToolPayloadData | undefined): [string, s
   );
   if (slots.length === 0) return [];
 
-  // 칸이 하나면 비교할 것이 없다. 출발·도착을 따로 한 줄씩 적어 읽기 쉽게 둔다.
+  // With one cell there is nothing to compare. Write start and end on separate rows for
+  // readability.
   if (slots.length === 1) {
     const only = slots[0] as RouteTimeSlot;
     return [
@@ -28,7 +30,10 @@ export function predictedTimeRows(data: ToolPayloadData | undefined): [string, s
   return slots.map((slot) => [slotLabel(slot), slotValue(slot)]);
 }
 
-/** "30분 일찍"처럼 적지 않는다 — 간격은 서버가 정하므로 출발 시각 자체를 적는다. */
+/**
+ * Not written as "30 min earlier": the server sets the interval, so write the departure time
+ * itself.
+ */
 function slotLabel(slot: RouteTimeSlot): string {
   const clock = clockOf(slot.departAt) ?? clockOf(slot.arriveAt) ?? '-';
   return slot.index === 0 ? `${clock} 출발 (요청)` : `${clock} 출발`;
@@ -41,7 +46,7 @@ function slotValue(slot: RouteTimeSlot): string {
     .join(' · ');
 }
 
-/** 날짜까지 붙인 한 줄. 칸이 하나뿐일 때 쓴다. */
+/** One line including the date. Used when there is only one slot. */
 function describeMoment(iso: string | undefined): string {
   const parts = ISO_PARTS.exec(iso?.trim() ?? '');
   if (!parts) return '-';
@@ -49,7 +54,7 @@ function describeMoment(iso: string | undefined): string {
   return `${Number(parts[2])}월 ${Number(parts[3])}일 ${parts[4]}:${parts[5]}`;
 }
 
-/** 시·분만. 같은 날 안에서 고르는 자리라 날짜는 뺀다. */
+/** Hours and minutes only. Picking within the same day, so the date is dropped. */
 function clockOf(iso: string | undefined): string | undefined {
   const parts = ISO_PARTS.exec(iso?.trim() ?? '');
   return parts ? `${parts[4]}:${parts[5]}` : undefined;

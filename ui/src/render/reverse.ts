@@ -6,14 +6,14 @@ import { drawFeatures, statList, type MapFeature } from './result';
 import type { RenderResult } from './result';
 
 /**
- * 리버스 지오코딩 결과 렌더링. (기반 예제: marker-basic)
+ * Reverse geocoding result rendering. (Based on example: marker-basic)
  *
- * 지점 하나에 마커를 찍는다. 지오코딩과 달리 후보가 여럿이 아니라 **한 곳**이다
- * (`data.adm`은 객체). 응답의 좌표(`posx`/`posy`)는 요청한 좌표가 아니라 **매칭된 주소
- * 지점**이라 미세하게 다르다.
+ * Places a marker on one point. Unlike geocoding, there are not several candidates but **one
+ * spot** (`data.adm` is an object). The response coordinates (`posx`/`posy`) are **the matched
+ * address point**, not the requested ones, so they differ slightly.
  *
- * 목록은 지점 하나를 **필드별로** 풀어 적는 지표 나열이다. "여기가 어디인가"에 답하는
- * 도구라 항목을 늘어놓을 것이 없다.
+ * The list is a metric run that breaks one point down **by field**. The tool answers "where is
+ * this?", so there are no items to list.
  */
 export function renderReverse(
   inavi: InaviNamespace,
@@ -44,10 +44,11 @@ function toFeature(adm: LocationAdm, position: LngLatLike): MapFeature {
   return {
     position,
     role: 'point',
-    // 하나뿐인 지점이라 순번이 뜻이 없다. 글자 없는 핀을 쓴다.
+    // A lone point, so an index means nothing. Use a pin without text.
     label: '',
     title: describeLocation(adm) || '(주소 없음)',
-    // **상호가 아니라 가장 가까운 건물 이름**이다. 단정하지 않도록 칩으로 알린다.
+    // **It is the nearest building name, not a business name.** Flagged with a chip so it is not
+    // asserted.
     chip: building ? '가까운 건물' : '좌표 조회',
     address: { road: roadOf(adm), lot: lotOf(adm) },
     meta: [adm.postcode && `우 ${adm.postcode}`],

@@ -1,4 +1,4 @@
-/** 뷰 전역에서 쓰는 작은 DOM 헬퍼. */
+/** Small DOM helpers used across the view. */
 
 export function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -8,7 +8,7 @@ export function requireElement<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
-/** HTML 문자열에 값을 끼워 넣기 전에 반드시 통과시킨다. */
+/** Always pass values through this before inserting them into an HTML string. */
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -32,10 +32,10 @@ export function formatDuration(seconds: number | undefined): string {
 }
 
 /**
- * 구간 하나짜리 소요 시간.
+ * Duration for a single section.
  *
- * 경로 구간은 몇 초짜리가 흔해서 분으로 반올림하면 `0분`이 된다.
- * 전체 소요에는 formatDuration이 맞지만 구간에는 이쪽을 쓴다.
+ * Route sections are often a few seconds long, which rounds to "0 min" in minutes.
+ * formatDuration suits the total duration, but sections use this.
  */
 export function formatShortDuration(seconds: number | undefined): string {
   if (seconds === undefined) return '-';

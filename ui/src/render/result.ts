@@ -14,107 +14,112 @@ import { arrowSvgDataUri, createPinElement, pinSvgDataUri, PIN_COLORS } from './
 import { seriesColor } from '../map/map-colors';
 
 /**
- * 결과를 지도와 목록에 **같은 규칙으로** 내보내는 한 자리.
+ * The one place that outputs results to the map and list **under the same rules**.
  *
- * 렌더러마다 마커·목록·정보창을 직접 짜면 같은 뜻인데 자리마다 모양이 갈리고, 한쪽을
- * 고치면 나머지가 옛 모양으로 남는다. 그래서 렌더러가 하는 일은 **"응답을 읽어
- * `MapFeature`로 옮기는 것"까지다.**
- * 마커를 어떻게 생기게 할지, 정보창에 무엇을 어떤 꼴로 적을지, 목록 한 줄을 어떤 마크업으로
- * 짤지는 전부 여기서 한 번만 정한다. 색은 map-colors.ts, 핀 모양은 pin.ts, 정보창 카드는
- * info-card.ts가 각각 한 자리를 맡고, 이 파일이 셋을 묶는다.
+ * If each renderer built its own markers, list and info windows, the same meaning would look
+ * different in each spot, and fixing one would leave the rest in the old look. So a renderer's job
+ * **ends at "reading the response into `MapFeature`".**
+ * How markers look, what goes in info windows and in what form, and what markup a list row uses
+ * are all decided once, here. Colors are owned by map-colors.ts, pin shape by pin.ts, info cards
+ * by info-card.ts, and this file ties the three together.
  *
- * ## 두 가지 줄
+ * ## Two kinds of rows
  *
- * - `MapFeature` → **지점**이다. 지도에 핀이 서고 목록에 `.result-item` 한 줄이 된다.
- *   목록과 핀은 **만든 순서**로 짝지어진다 (marker-link.ts).
- * - `StatRow` → **지표**다. 지도에 자리가 없는 값(총 거리, 행렬 한 칸)이라 `.stat-item`
- *   한 줄로만 적는다.
+ * - `MapFeature` -> **a point**. It gets a pin on the map and a `.result-item` row in the list.
+ *   List and pins pair up by **creation order** (marker-link.ts).
+ * - `StatRow` -> **a metric**. A value with no place on the map (total distance, a matrix cell),
+ *   written only as a `.stat-item` row.
  *
- * 결과 하나가 둘을 함께 쓸 수 있다 — 거리 행렬은 지점에 핀을 세우고 칸은 지표로 적는다.
+ * One result can use both: the distance matrix puts pins on points and writes cells as metrics.
  */
 
-/** 핀 색의 이름. 실제 색은 map-colors.ts가 쥔다. */
+/** Name of a pin color. map-colors.ts holds the actual colors. */
 export type PinRole = keyof typeof PIN_COLORS;
 
 /**
- * 주소 한 벌.
+ * A set of addresses.
  *
- * **목록은 대표 한 줄, 정보창은 도로명·지번을 따로** 적는다. 어느 쪽을 대표로 삼을지는
- * `primaryAddress`가 한 번만 정한다 — 렌더러마다 고르면 또 갈린다.
+ * **The list shows one representative line; info windows show road name and lot number
+ * separately.** `primaryAddress` decides the representative once; per-renderer choices would
+ * diverge again.
  */
 export interface FeatureAddress {
   road?: string;
   lot?: string;
-  /** 동·호처럼 주소 뒤에 붙는 상세. 대표 줄에만 붙인다. */
+  /** Detail after the address, like building/unit. Attached only to the representative line. */
   detail?: string;
 }
 
-/** 지도에 찍는 지점 하나. 마커·정보창·목록 한 줄이 모두 여기서 나온다. */
+/** A single point on the map. Marker, info window and list row all come from here. */
 export interface MapFeature {
-  /** 핀을 세울 자리. POI라면 지도 표출용 좌표다. */
+  /** Where to place the pin. For a POI, the display coordinates. */
   position: LngLatLike;
-  /** 경로 탐색에 넘길 자리. POI라면 **차량 진입로 좌표**다 (map-picks.ts). */
+  /**
+   * Position passed to route search. For a POI, the **vehicle entrance coordinates**
+   * (map-picks.ts).
+   */
   routePosition?: LngLatLike;
-  /** 핀 색. 생략하면 장소 색. */
+  /** Pin color. Defaults to the place color. */
   role?: PinRole;
   /**
-   * 역할이 아니라 **순번으로 색을 고른다.** 지점이 여럿인데 역할이 모두 같은 결과에 쓴다.
+   * **Picks the color by index, not role.** For results with many points that all share one role.
    *
-   * 거리 행렬처럼 핀이 전부 한 색이고 번호만 다르면 지도에서 어느 것이 몇 번인지 짚기
-   * 어렵다(실기 피드백). 값을 주면 `role`보다 먼저 쓰이고, 목록의 순번 배지도 같은 색이
-   * 되어 목록과 지도가 색으로 이어진다. 열 가지를 넘으면 처음 색으로 돌아간다.
+   * When all pins are one color with only numbers differing, as in the distance matrix, it is hard
+   * to spot which is which on the map. If set, it takes precedence over `role`,
+   * and the list's index badge gets the same color, linking list and map by color. Wraps after ten.
    */
   seriesIndex?: number;
-  /** 핀 안에 넣을 글자. 생략하면 순번, 빈 문자열이면 글자 없는 핀. */
+  /** Text inside the pin. Defaults to the index; an empty string means a pin without text. */
   label?: string;
   title: string;
-  /** 분류·종류를 한마디로. 목록은 제목 아래 흐린 줄, 정보창은 칩. */
+  /** Category or kind in a word. A dim line under the title in the list, a chip in info windows. */
   chip?: string;
   address?: FeatureAddress;
   tel?: string;
-  /** 거리·우편번호처럼 짧은 값. 빈 값은 저절로 빠진다. */
+  /** Short values like distance or postal code. Empty values drop out automatically. */
   meta?: (string | undefined | false)[];
-  /** 목록 본문에 한 줄 더. 각도·구간처럼 주소가 아닌 설명. */
+  /** One more line in the list body. A non-address description like heading or section. */
   note?: string;
-  /** 좌표를 작은 글씨로 덧붙인다. 주소가 없는 결과에서 쓴다. */
+  /** Appends coordinates in small print. Used for results without an address. */
   showCoordinate?: boolean;
   /**
-   * 목록에 `대화로` 버튼을 단다. 참이면 제목·분류·주소로 문장을 짓고,
-   * 문자열을 주면 그 문장을 그대로 보낸다.
+   * Adds a "to conversation" button to the list row. If true, a sentence is built from title,
+   * category and address; if a string, that sentence is sent as-is.
    */
   send?: boolean | string;
-  /** 핀을 감싸 꾸민다 (진출입 지점의 방향 화살표). */
+  /** Decorates around the pin (direction arrow for entry/exit points). */
   decorate?: (pin: HTMLElement) => HTMLElement;
   /**
-   * 이 지점을 가리키는 **그림**. 기본은 물방울 핀이다.
+   * The **art** that marks this point. Defaults to the drop pin.
    *
-   * 목록의 순번 배지는 지도 마커 그림을 그대로 깐다. 그러므로 지도에서 핀을 쓰지 않는
-   * 결과는 여기서도 같은 그림이어야 한다 — 진출입 지점은 둘 다 화살표다.
+   * The list's index badge reuses the map marker art. So results that do not use pins on the map
+   * must use the same art here too: entry/exit points are arrows in both.
    */
   art?: 'pin' | 'arrow';
 }
 
-/** 지도에 자리가 없는 값 한 줄. */
+/** One row of a value with no place on the map. */
 export interface StatRow {
   label: string;
-  /** 값이 없으면 **묶음의 머리글**이다 — 아래 줄들이 여기 딸린다. */
+  /** Without a value it is **a group heading**: the rows below belong to it. */
   value?: string;
-  /** 줄 앞의 동그란 번호. **지도 핀과 같은 색**이라 목록과 지도가 색으로 이어진다. */
+  /** Round number before the row. **Same color as the map pin**, linking list and map by color. */
   badge?: { text: string; color: string };
-  /** 바로 위 머리글에 딸린 줄. 들여써서 묶음을 보인다. */
+  /** Row belonging to the heading just above. Indented to show the group. */
   child?: boolean;
   /**
-   * **접어 두는 줄.** 목록 한 줄의 `상세`와 같은 규칙이다 — 훑는 데 쓰는 값만 펴 두고
-   * 고른 뒤에 보는 값은 눌러서 편다. 경로의 탐색 옵션·택시 요금·예측 시각이 그렇다.
+   * **A collapsed row.** Same rule as "details" on a list row: values used for scanning stay open,
+   * values looked at after picking expand on click. Route search options, taxi fare and predicted
+   * times are such.
    */
   detail?: boolean;
 }
 
 /**
- * 렌더러 하나가 돌려주는 것. **여덟 렌더러가 모두 이 모양으로 답한다.**
+ * What a renderer returns. **All eight renderers answer in this shape.**
  *
- * `coordinates`는 화면을 맞출 대상이고(fit-area.ts), `listHtml`은 사이드바에 꽂을 줄들,
- * `summary`는 요약 한 줄이다.
+ * `coordinates` is what the view fits to (fit-area.ts), `listHtml` the rows to insert into the
+ * sidebar, and `summary` the one-line summary.
  */
 export interface RenderResult {
   coordinates: LngLatLike[];
@@ -122,20 +127,20 @@ export interface RenderResult {
   summary: string;
 }
 
-/** 정보창을 띄울 높이. 핀(36px) 위에 뜨도록 올린다. */
+/** Height to open info windows at. Raised so they appear above the pin (36px). */
 const INFO_OFFSET: [number, number] = [0, -40];
 
 export interface DrawFeatureOptions {
-  /** 지점이 많을 때 뭉쳐 올린다 (통합검색). */
+  /** Cluster when there are many points (unified search). */
   cluster?: boolean;
 }
 
 /**
- * 지점들을 지도에 올린다. **마커와 정보창은 여기서만 만든다.**
+ * Puts points on the map. **Markers and info windows are built only here.**
  *
- * 뭉치든 아니든 정보창은 하나를 돌려 쓴다 — 지점마다 만들면 떠 있는 창이 쌓인다.
- * 뭉쳤을 때는 클러스터러가 아이콘 노드를 복제하는 바람에 핀에 건 리스너가 돌지 않아
- * 클러스터러 이벤트에서 대신 받는다 (marker-link.ts의 `focusFromMap` 주석).
+ * Clustered or not, one info window is reused: one per point would stack open windows.
+ * When clustered, the clusterer clones icon nodes so listeners on pins never fire; they are
+ * received from clusterer events instead (the `focusFromMap` comment in marker-link.ts).
  */
 export function drawFeatures(
   inavi: InaviNamespace,
@@ -157,7 +162,7 @@ export function drawFeatures(
     if (!options.cluster) attachHover(pin, map, infoWindow, feature);
 
     return new inavi.maps.Marker({
-      // 뭉칠 때는 지도에 직접 붙이지 않는다. 클러스터러가 대신 올린다.
+      // When clustering, do not attach to the map directly. The clusterer adds them instead.
       ...(options.cluster ? {} : { map }),
       position: feature.position,
       icon: pin,
@@ -168,14 +173,17 @@ export function drawFeatures(
   if (options.cluster) attachClusterer(inavi, map, markers, features, infoWindow);
 }
 
-/** 핀 하나. 글자를 주지 않으면 순번이 들어간다. */
+/** A single pin. Without text, the index goes in. */
 function buildPin(feature: MapFeature, index: number): HTMLElement {
   const label = feature.label ?? String(index + 1);
   const pin = createPinElement(label, featureColor(feature));
   return feature.decorate ? feature.decorate(pin) : pin;
 }
 
-/** 핀과 목록 배지가 **같은 색**이어야 둘이 이어져 읽힌다. 고르는 자리는 여기 하나다. */
+/**
+ * Pin and list badge must be **the same color** to read as linked. This is the one place that picks
+ * it.
+ */
 function featureColor(feature: MapFeature): string {
   return feature.seriesIndex === undefined
     ? PIN_COLORS[feature.role ?? 'place']
@@ -207,7 +215,8 @@ function attachClusterer(
 ): void {
   const clusterer = new inavi.maps.MarkerClusterer(map, markers, clusterOptions(markers.length));
 
-  // 클러스터를 누르면 한 단계 확대해 안을 펼치고, 개별 마커를 누르면 목록의 그 줄로 간다.
+  // Clicking a cluster zooms in one level to open it; clicking a single marker goes to its list
+  // row.
   clusterer.on('click', (e) => {
     if (e.target.cluster) {
       map.flyTo(e.lngLat, { zoom: map.getZoom() + 1, duration: 600 });
@@ -227,8 +236,8 @@ function attachClusterer(
     infoWindow.setContent(featureCardHtml(feature));
     infoWindow.setMap(map);
 
-    // **목록 줄을 켜고 그 자리로 굴린다.** 켜기만 하면 목록 밖에 있는 줄은 티가 나지
-    // 않아 "마커에 올려도 목록이 반응하지 않는다"로 읽혔다(실기 피드백).
+    // **Highlight the list row and scroll to it.** Highlighting alone is invisible for rows outside
+    // the visible list, reading as "hovering a marker does nothing to the list".
     highlight(index, 'map');
   });
 
@@ -240,7 +249,7 @@ function attachClusterer(
   });
 }
 
-/** 정보창 한 장. **지도 위 정보창은 모두 이 카드를 쓴다** (info-card.ts). */
+/** One info window. **Every info window on the map uses this card** (info-card.ts). */
 export function featureCardHtml(feature: MapFeature): string {
   return infoCardHtml({
     title: feature.title,
@@ -255,10 +264,11 @@ export function featureCardHtml(feature: MapFeature): string {
 
 export interface FeatureListOptions {
   /**
-   * 이 목록의 줄이 **지도의 핀과 1:1로 맞는지.** 기본은 참.
+   * Whether this list's rows **match map pins 1:1.** Defaults to true.
    *
-   * 참이면 순번 배지를 **핀 모양**으로 그려 목록과 지도를 눈으로 잇는다. 행정구역 경계처럼
-   * 면만 그리고 핀을 세우지 않는 결과는 거짓을 줘야 한다 — 없는 마커를 가리키는 꼴이 된다.
+   * If true, index badges are drawn **in pin shape** to visually link list and map. Results that
+   * draw only fills without pins, like district boundaries, must pass false: else they point at
+   * markers that do not exist.
    */
   marker?: boolean;
 }
@@ -269,16 +279,18 @@ export function featureList(features: MapFeature[], options: FeatureListOptions 
 }
 
 /**
- * 배지에 **지도 핀 그림을 그대로** 깐다.
+ * Lays **the map pin art as-is** into the badge.
  *
- * 흰 테와 흰 속 원까지 같은 그림이라야 목록 줄과 지도 마커가 한눈에 맞물린다
- * (실기 피드백 — 윤곽만 오려 색으로 채웠더니 "마커와 다르다"고 했다).
- * 글자는 흰 원 안에 앉으므로 **핀과 같은 색**으로 적는다 — 지도 마커와 같은 규칙이다.
+ * Only the same art, white rim and white inner circle included, lets list rows and map markers
+ * match at a glance (cutting out just the outline and filling it looked different
+ * from the marker). Text sits inside the white circle, so it is written in **the pin's color**,
+ * same rule as map
+ * markers.
  */
 function pinBadgeStyle(color: string, art: 'pin' | 'arrow'): string {
   const uri = art === 'arrow' ? arrowSvgDataUri(color) : pinSvgDataUri(color);
-  // **따옴표를 두르지 않는다.** `style="...url("data:...")"`는 안쪽 큰따옴표에서 속성이
-  // 끊긴다. data URI는 퍼센트 인코딩이라 공백·따옴표가 없어 맨몸으로 써도 된다.
+  // **No quotes around it.** In `style="...url("data:...")"` the inner double quote ends the
+  // attribute. The data URI is percent-encoded with no spaces or quotes, so it can go bare.
   return `background-image:url(${uri});color:${color}`;
 }
 
@@ -287,25 +299,27 @@ export function featurePositions(features: MapFeature[]): LngLatLike[] {
 }
 
 /**
- * 목록 한 줄. **모든 결과가 이 마크업을 쓴다.**
+ * One list row. **Every result uses this markup.**
  *
- * **이름과 주소만 펴 두고 나머지는 접는다**(`상세`). 한 줄이 다섯 행(이름 두 줄 + 분류 +
- * 주소 두 줄 + 전화·거리)이라 한 화면에 두 줄 반밖에 들어가지 않았다(실기 피드백).
- * 목록은 **어느 것을 고를지 훑는 자리**이므로 고르는 데 쓰는 두 가지만 남긴다. 나머지는
- * 고른 뒤에 보는 값이라 눌러서 편다. 접을 것이 없으면 버튼도 만들지 않는다.
+ * **Only name and address stay open; the rest collapses** ("details"). A row was five lines (two
+ * for the name, category, two for address, phone/distance), so only two and a half fit on screen.
+ * The list is **for scanning which one to pick**, so only the two values used to
+ * pick remain. The rest are looked at after picking and expand on click. With nothing to collapse,
+ * no button is built.
  *
- * `data-pick-*`는 경로 탐색에 넘길 좌표(POI라면 차량 진입로)이고, `data-pin-*`는 **이 줄의
- * 번호 핀이 선 자리**다. 둘이 100m쯤 떨어질 수 있어 경로 만들기에서 S·E 핀은 후자에 세운다.
- * `data-pick-*`는 경로 만들기 모드에서 출발·도착으로 고를 때 쓰고(render-host.ts),
- * `data-send`는 대화로 넘길 때 쓴다(conversation.ts). 둘 다 위임으로 받으므로 여기서는
- * 값만 실어 둔다.
+ * `data-pick-*` holds the coordinates for routing (for a POI, the vehicle entrance), and
+ * `data-pin-*` **where this row's numbered pin stands**. They can be ~100m apart, so route building
+ * puts S/E pins at the latter.
+ * `data-pick-*` is used when picking start/end in route building mode (render-host.ts), and
+ * `data-send` when handing over to the conversation (conversation.ts). Both are handled by
+ * delegation, so here only the values are attached.
  */
 function featureItem(feature: MapFeature, index: number, marker = true): string {
   const route = feature.routePosition ?? feature.position;
-  // 주소 자체가 제목인 결과(지오코딩)에서 같은 줄을 두 번 적지 않는다.
+  // Do not write the same line twice for results whose title is the address itself (geocoding).
   const primary = primaryAddress(feature.address);
   const address = primary === feature.title ? '' : primary;
-  // 전화번호는 제 줄을 받을 만큼 길지 않다. 작은 값들과 같은 줄에 잇는다.
+  // A phone number is too short to deserve its own line. Join it with the small values.
   const meta = [feature.tel, ...smallValues(feature)].filter(Boolean).join(' · ');
   const coordinate = coordinateLine(feature);
 
@@ -324,7 +338,7 @@ function featureItem(feature: MapFeature, index: number, marker = true): string 
         data-pin-lng="${feature.position[0]}" data-pin-lat="${feature.position[1]}">
       ${badgeHtml(
         'result-index',
-        // 지도의 화살표에는 번호가 없다. 배지도 같아야 둘이 한 그림으로 읽힌다.
+        // Arrows on the map have no number. The badge must match so both read as one image.
         feature.art === 'arrow' ? '' : String(index + 1),
         marker ? featureColor(feature) : undefined,
         feature.art,
@@ -341,11 +355,12 @@ function featureItem(feature: MapFeature, index: number, marker = true): string 
 }
 
 /**
- * 순번 배지 한 벌. 목록과 거리 행렬이 같은 것을 쓴다.
+ * A set of index badges. Shared by the list and the distance matrix.
  *
- * `color`를 주면 **지도 핀 그림**을 깐다. 주지 않으면(가리킬 마커가 없는 행정구역 경계)
- * 동그라미로 둔다 — 없는 마커를 가리키는 꼴이 되지 않게.
- * 글자가 둘 이상이면 흰 원 안에 들어가도록 줄인다 (지도 마커의 `small-text`와 같은 규칙).
+ * With `color`, **the map pin art** is laid in. Without it (district boundaries, with no marker to
+ * point at) it stays a circle, so it does not point at a missing marker.
+ * Two or more characters are shrunk to fit the white circle (same rule as map markers'
+ * `small-text`).
  */
 function badgeHtml(
   className: string,
@@ -367,10 +382,10 @@ function badgeHtml(
 }
 
 /**
- * 지표 나열. 지도에 자리가 없는 값은 이쪽으로 적는다.
+ * A run of metrics. Values with no place on the map are written here.
  *
- * **`detail` 줄은 접어 둔다.** 목록 한 줄의 `상세`와 같은 규칙이고, 접을 것이 있을 때만
- * 손잡이를 만든다 (result-detail.ts가 둘을 함께 받는다).
+ * **`detail` rows are collapsed.** Same rule as "details" on a list row; the handle is built only
+ * when there is something to collapse (result-detail.ts handles both).
  */
 export function statList(rows: ([string, string] | StatRow)[]): string {
   const normalized = rows.map((row) =>
@@ -392,7 +407,7 @@ export function statList(rows: ([string, string] | StatRow)[]): string {
         ]
           .filter(Boolean)
           .join(' ');
-        // 색은 map-colors.ts의 팔레트에서만 온다 (seriesColor).
+        // Colors come only from the palette in map-colors.ts (seriesColor).
         const badge = row.badge ? badgeHtml('stat-badge', row.badge.text, row.badge.color) : '';
         const value =
           row.value === undefined ? '' : `<span class="stat-value">${escapeHtml(row.value)}</span>`;
@@ -407,9 +422,10 @@ export function statList(rows: ([string, string] | StatRow)[]): string {
 }
 
 /**
- * 목록 맨 위에 붙는 행동 한 줄.
+ * One action row attached to the top of the list.
  *
- * 템플릿이 다음 도구를 직접 부르지 않고 **문장만 대화로 넘긴다** (경유지 최적화 → 경로 탐색).
+ * The template does not call the next tool itself; it **only hands a sentence to the conversation**
+ * (waypoint optimization -> route search).
  */
 export function actionItem(row: {
   title: string;
@@ -430,17 +446,18 @@ export function actionItem(row: {
 }
 
 /**
- * 목록에 적을 대표 주소 한 줄.
+ * The one representative address line for the list.
  *
- * 도로명이 있으면 도로명, 없으면 지번. 상세(동·호)는 **대표 줄에만** 붙인다 —
- * 정보창에서도 같은 줄에 붙으므로 두 화면이 어긋나지 않는다 (`addressRows`).
+ * Road-name address if present, else lot number. Detail (building/unit) is attached **only to the
+ * representative line**; info windows attach it to the same line, so the two views agree
+ * (`addressRows`).
  */
 export function primaryAddress(address: FeatureAddress | undefined): string {
   if (!address) return '';
   return [address.road || address.lot, address.detail].filter(Boolean).join(' ');
 }
 
-/** 정보창의 꼬리표 줄. 값이 빈 줄은 info-card가 만들지 않는다. */
+/** Tagged rows for the info window. info-card does not build rows with empty values. */
 function addressRows(address: FeatureAddress | undefined): [string, string | undefined][] {
   if (!address) return [];
 
@@ -474,7 +491,7 @@ function sendButton(feature: MapFeature): string {
   );
 }
 
-/** 대화로 넘길 기본 문장. 목록에 보이는 것을 그대로 잇는다. */
+/** Default sentence handed to the conversation. Joins what the list shows as-is. */
 function defaultMessage(feature: MapFeature): string {
   return [feature.title, feature.chip, primaryAddress(feature.address), ...smallValues(feature)]
     .filter(Boolean)

@@ -4,15 +4,15 @@ import { shouldShowMap } from '../../ui/src/shared/payload';
 import { collapseView, renderInto } from '../../ui/src/render-host';
 
 describe('shouldShowMap', () => {
-  it('서버가 실어 준 값이 false면 접는다', () => {
+  it('collapses when the server-provided value is false', () => {
     expect(shouldShowMap({ showMap: false })).toBe(false);
   });
 
-  it('true면 그린다', () => {
+  it('draws when true', () => {
     expect(shouldShowMap({ showMap: true })).toBe(true);
   });
 
-  it('호스트가 _meta를 걸러내면 기존 동작(표시)을 유지한다', () => {
+  it('keeps the default behavior (shown) when no showMap arrives in either channel', () => {
     expect(shouldShowMap(undefined)).toBe(true);
     expect(shouldShowMap({})).toBe(true);
   });
@@ -30,19 +30,20 @@ describe('collapseView', () => {
       </div>`;
   });
 
-  it('지도를 감추고 안내 한 줄만 남긴다', () => {
+  it('hides the map and leaves just one notice line', () => {
     collapseView();
 
-    // 높이를 줄이는 것은 CSS가 하고, 여기서는 그 신호(class)만 확인한다.
+    // CSS does the shrinking; this only checks the signal (class).
     expect(document.documentElement.classList.contains('collapsed')).toBe(true);
     expect(document.body.classList.contains('collapsed')).toBe(true);
     expect(document.getElementById('collapsed-note')?.hidden).toBe(false);
   });
 
-  it('표시가 켜진 결과가 오면 접힘이 풀린다', async () => {
+  it('expands again when a result with display enabled arrives', async () => {
     collapseView();
 
-    // payload가 없으면 SDK를 부르지 않고 "결과 없음"으로 끝난다. 접힘 해제만 확인한다.
+    // Without a payload it ends at "결과 없음" (no results) without calling the SDK. Only the
+    // un-collapse is checked.
     await renderInto(undefined, undefined);
 
     expect(document.body.classList.contains('collapsed')).toBe(false);
