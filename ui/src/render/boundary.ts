@@ -12,10 +12,16 @@ import type { RenderResult } from './result';
  * `restore-coords.ts` restores coordinates before drawing, so only the body matters.
  */
 
+export interface BoundaryRenderOptions {
+  /** The tool's `query`: a district code or a full district name. */
+  query?: string;
+}
+
 export function renderBoundary(
   inavi: InaviNamespace,
   map: InaviMap,
   payload: ToolPayload,
+  options: BoundaryRenderOptions = {},
 ): RenderResult {
   const groups = payload.data?.polygondata ?? [];
   const coordinates: LngLatLike[] = [];
@@ -34,7 +40,7 @@ export function renderBoundary(
     });
 
     polygonCount += rings.length;
-    features.push(toFeature(group.admincode, rings));
+    features.push(toFeature(boundaryTitle(group.admincode, options.query), rings));
   });
 
   return {
@@ -59,12 +65,22 @@ function toLngLatList(polygon: RouteCoord[] | undefined): LngLatLike[] {
   return (polygon ?? []).map((coord) => [coord.x, coord.y] as LngLatLike);
 }
 
-function toFeature(admincode: string | undefined, rings: LngLatLike[][]): MapFeature {
+/**
+ * Row title. The response carries only `admincode`, no name, so a district asked for by name is
+ * titled with that name. Asked for by code, the code stays.
+ */
+function boundaryTitle(admincode: string | undefined, query: string | undefined): string {
+  const name = query?.trim();
+  if (name && !/^\d+$/.test(name)) return name;
+  return admincode ?? '(코드 없음)';
+}
+
+function toFeature(title: string, rings: LngLatLike[][]): MapFeature {
   const points = rings.reduce((total, ring) => total + ring.length, 0);
 
   return {
     position: boundsCenter(rings),
-    title: admincode ?? '(코드 없음)',
+    title,
     chip: '행정구역',
     note: `폴리곤 ${rings.length}개 · 좌표 ${points}개`,
     showCoordinate: true,

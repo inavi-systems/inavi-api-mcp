@@ -135,8 +135,10 @@ type Renderer = (inavi: InaviNamespace, map: InaviMap, payload: ToolPayload) => 
 
 /** Renderer per result kind. Being `Record<PayloadKind, …>`, the type catches a missing kind. */
 const RENDERERS: Record<PayloadKind, Renderer> = {
-  search: (inavi, map, payload) => renderSearch(inavi, map, payload, { view: searchView }),
-  geocode: renderGeocode,
+  search: (inavi, map, payload) =>
+    renderSearch(inavi, map, payload, { view: searchView, firstNumber: firstResultNumber() }),
+  geocode: (inavi, map, payload) =>
+    renderGeocode(inavi, map, payload, { firstNumber: firstResultNumber() }),
   reverse: renderReverse,
   route: (inavi, map, payload) =>
     renderRoute(inavi, map, payload, {
@@ -144,13 +146,22 @@ const RENDERERS: Record<PayloadKind, Renderer> = {
       // Which place each point is. Not in the response; comes from the tool input as `places`.
       places: lastRender?.options.places,
     }),
-  boundary: renderBoundary,
+  boundary: (inavi, map, payload) =>
+    renderBoundary(inavi, map, payload, { query: getSearchArguments().query }),
   'entry-points': renderEntryPoints,
   optimize: (inavi, map, payload) =>
     renderOptimize(inavi, map, payload, { places: lastRender?.options.places }),
   matrix: (inavi, map, payload) =>
     renderMatrix(inavi, map, payload, { places: lastRender?.options.places }),
 };
+
+/**
+ * Number of the first row on this page. Page 3 at 10 per page reads 21-30, not 1-10 again; the
+ * same offset the pager shows (`pagerSpec`).
+ */
+function firstResultNumber(): number {
+  return (getSearchArguments().startposition ?? 0) + 1;
+}
 
 /**
  * Results that are metric runs rather than lists. `optimize` is excluded since its order must show.
@@ -981,9 +992,9 @@ async function runOptionToolWith(
 /**
  * Picker row for the result language.
  *
- * **The same query returns the same results**: nine Starbucks near Pangyo Station matched in all
- * four languages down to coordinates, with only names translated (measured 2026-10-19). So paging
- * is kept. For anything but `ko` the server calls the multilingual API instead (search.tool.ts).
+ * For anything but `ko` the server calls the multilingual API instead (search.tool.ts). Korean and
+ * multilingual results come from different sources, so the same query may return a different set
+ * of places, not just translated names. The page position is kept as is.
  */
 function languageSelect(): RailSelect {
   const args = getSearchArguments();
