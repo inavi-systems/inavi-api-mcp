@@ -9,7 +9,7 @@ export const SUSPENDED_APP_MESSAGE =
   "The app selected for this connection has been suspended at its owner's request, so INAVI Maps " +
   'tools cannot run. Retrying will not help. Tell the user that to keep using map features they ' +
   'need to reconnect (re-authorize) the INAVI Maps connector and choose another app, or resume ' +
-  'the app in the INAVI Maps console.';
+  'the app on INAVI Maps (https://mapsapi.inavisys.com/).';
 
 /** For an app that no longer exists; the client authorizes again and the user picks another. */
 const UNAVAILABLE_APP_DESCRIPTION = 'The selected app is no longer available';
