@@ -54,6 +54,22 @@ describe('renderBoundary (based on a real spatial search response)', () => {
     expect(result.listHtml).toContain('좌표 392개');
   });
 
+  it('titles the district with the requested name, since the response carries only the code', () => {
+    const { inavi, map } = createFakeInavi();
+
+    const result = renderBoundary(inavi, map, boundaryPayload, { query: '경기도 성남시 분당구' });
+
+    expect(result.listHtml).toContain('<strong>경기도 성남시 분당구</strong>');
+  });
+
+  it('keeps the code as the title when the district was requested by code', () => {
+    const { inavi, map } = createFakeInavi();
+
+    const result = renderBoundary(inavi, map, boundaryPayload, { query: '41135109' });
+
+    expect(result.listHtml).toContain('<strong>41135109</strong>');
+  });
+
   it('picks the center of the bounding box, not the vertex average, as the coordinate', () => {
     const { inavi, map } = createFakeInavi();
 

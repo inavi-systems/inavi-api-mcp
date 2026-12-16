@@ -146,7 +146,8 @@ const RENDERERS: Record<PayloadKind, Renderer> = {
       // Which place each point is. Not in the response; comes from the tool input as `places`.
       places: lastRender?.options.places,
     }),
-  boundary: renderBoundary,
+  boundary: (inavi, map, payload) =>
+    renderBoundary(inavi, map, payload, { query: getSearchArguments().query }),
   'entry-points': renderEntryPoints,
   optimize: (inavi, map, payload) =>
     renderOptimize(inavi, map, payload, { places: lastRender?.options.places }),
