@@ -981,9 +981,9 @@ async function runOptionToolWith(
 /**
  * Picker row for the result language.
  *
- * **The same query returns the same results**: nine Starbucks near Pangyo Station matched in all
- * four languages down to coordinates, with only names translated (measured 2026-10-19). So paging
- * is kept. For anything but `ko` the server calls the multilingual API instead (search.tool.ts).
+ * For anything but `ko` the server calls the multilingual API instead (search.tool.ts). Korean and
+ * multilingual results come from different sources, so the same query may return a different set
+ * of places, not just translated names. The page position is kept as is.
  */
 function languageSelect(): RailSelect {
   const args = getSearchArguments();
