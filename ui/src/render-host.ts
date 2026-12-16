@@ -135,8 +135,10 @@ type Renderer = (inavi: InaviNamespace, map: InaviMap, payload: ToolPayload) => 
 
 /** Renderer per result kind. Being `Record<PayloadKind, …>`, the type catches a missing kind. */
 const RENDERERS: Record<PayloadKind, Renderer> = {
-  search: (inavi, map, payload) => renderSearch(inavi, map, payload, { view: searchView }),
-  geocode: renderGeocode,
+  search: (inavi, map, payload) =>
+    renderSearch(inavi, map, payload, { view: searchView, firstNumber: firstResultNumber() }),
+  geocode: (inavi, map, payload) =>
+    renderGeocode(inavi, map, payload, { firstNumber: firstResultNumber() }),
   reverse: renderReverse,
   route: (inavi, map, payload) =>
     renderRoute(inavi, map, payload, {
@@ -151,6 +153,14 @@ const RENDERERS: Record<PayloadKind, Renderer> = {
   matrix: (inavi, map, payload) =>
     renderMatrix(inavi, map, payload, { places: lastRender?.options.places }),
 };
+
+/**
+ * Number of the first row on this page. Page 3 at 10 per page reads 21-30, not 1-10 again; the
+ * same offset the pager shows (`pagerSpec`).
+ */
+function firstResultNumber(): number {
+  return (getSearchArguments().startposition ?? 0) + 1;
+}
 
 /**
  * Results that are metric runs rather than lists. `optimize` is excluded since its order must show.
