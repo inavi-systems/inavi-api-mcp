@@ -46,7 +46,18 @@ const SERVER_INSTRUCTIONS = [
  */
 export function createMcpServer(): McpServer {
   const server = new McpServer(
-    { name: packageJson.name, version: packageJson.version },
+    {
+      name: packageJson.name,
+      version: packageJson.version,
+      websiteUrl: 'https://mapsapi.inavisys.com/',
+      icons: [
+        {
+          src: 'https://mapsapi.inavisys.com/favicon.ico',
+          mimeType: 'image/x-icon',
+          sizes: ['125x125'],
+        },
+      ],
+    },
     { capabilities: { logging: {} }, instructions: SERVER_INSTRUCTIONS },
   );
   registerAll(server);
