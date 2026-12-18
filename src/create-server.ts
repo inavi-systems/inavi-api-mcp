@@ -49,6 +49,7 @@ export function createMcpServer(): McpServer {
     {
       name: packageJson.name,
       version: packageJson.version,
+      title: 'INAVI Maps',
       websiteUrl: 'https://mapsapi.inavisys.com/',
       icons: [
         {
