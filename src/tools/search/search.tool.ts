@@ -7,6 +7,7 @@ import { toolResult } from '@/tools/common/tool-result';
 import { dataEnvelopeOutputSchema } from '@/tools/common/schema/inavi-response.schema';
 import { searchPlacesInputSchema } from '@/tools/search/schema/search-places.input.schema';
 import { searchDataSchema } from '@/tools/search/schema/search.output.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 /** Maps semantic inputs to API values so the model never sees tool-specific numeric codes. */
 const SORT_OPTION = { name: '1', distance: '2', recommended: '4' } as const;
@@ -29,6 +30,7 @@ export function registerSearchPlacesTool(server: McpServer): void {
         'absent, correct it with find_entry_points.',
       inputSchema: searchPlacesInputSchema,
       outputSchema: dataEnvelopeOutputSchema(searchDataSchema, 'Place and address search results'),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {

@@ -12,6 +12,7 @@ import {
   opt,
 } from '@/tools/common/schema/inavi-response.schema';
 import { showMapInputSchema } from '@/tools/common/schema/show-map.input.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 const inputSchema = {
   ...showMapInputSchema,
@@ -92,6 +93,7 @@ export function registerGetAdminBoundaryTool(server: McpServer): void {
         'IMPORTANT: never call it automatically on a map click or as an intermediate lookup.',
       inputSchema,
       outputSchema: dataEnvelopeOutputSchema(boundaryDataSchema, 'Administrative boundary'),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {

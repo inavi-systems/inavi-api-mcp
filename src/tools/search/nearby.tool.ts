@@ -8,6 +8,7 @@ import { toolResult } from '@/tools/common/tool-result';
 import { dataEnvelopeOutputSchema } from '@/tools/common/schema/inavi-response.schema';
 import { showMapInputSchema } from '@/tools/common/schema/show-map.input.schema';
 import { nearbyCategoryDataSchema } from '@/tools/search/schema/search.output.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 /**
  * ⚠️ `sortopt` is **the opposite** of unified search. Unified search uses 1=by name, 2=by
@@ -75,6 +76,7 @@ export function registerSearchNearbyCategoryTool(server: McpServer): void {
         nearbyCategoryDataSchema,
         'Nearby category search results',
       ),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {

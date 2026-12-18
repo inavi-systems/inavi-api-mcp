@@ -13,6 +13,7 @@ import {
   waypointPlaceInput,
 } from '@/tools/common/schema/waypoint-place.input.schema';
 import { walkingRouteDataSchema } from '@/tools/route/schema/route.output.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 /** All 5 option values are valid. The scheme differs entirely from cars, hence a separate tool. */
 const OPTION_MAP = {
@@ -95,6 +96,7 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
         walkingRouteDataSchema,
         'Walking or micromobility route',
       ),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {

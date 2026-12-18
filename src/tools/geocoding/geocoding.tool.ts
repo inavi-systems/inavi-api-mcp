@@ -11,6 +11,7 @@ import {
   geocodeDataSchema,
   reverseGeocodeDataSchema,
 } from '@/tools/geocoding/schema/geocoding.output.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 export function registerGeocodeAddressTool(server: McpServer): void {
   registerAppTool(
@@ -28,6 +29,7 @@ export function registerGeocodeAddressTool(server: McpServer): void {
         'ambiguous, let the user choose rather than picking the first one.',
       inputSchema: geocodeAddressInputSchema,
       outputSchema: dataEnvelopeOutputSchema(geocodeDataSchema, 'Geocoding results'),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {
@@ -55,6 +57,7 @@ export function registerReverseGeocodeTool(server: McpServer): void {
         'NOTE: data comes back empty when nothing matches.',
       inputSchema: reverseGeocodeInputSchema,
       outputSchema: dataEnvelopeOutputSchema(reverseGeocodeDataSchema, 'Reverse geocoding result'),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {
