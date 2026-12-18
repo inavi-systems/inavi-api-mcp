@@ -19,7 +19,7 @@ const MAP_UI_HTML_PATH = fromProjectRoot('public/ui/map.html');
  * CSP the host applies to the iframe.
  *
  * Both domains are required (decided by inspecting actual loader and style responses):
- * - API domain: the `/maps?callback=` bootstrap loader script
+ * - API domain: the `/maps?callback=` bootstrap loader script, and the SDK's indoor map GeoJSON
  * - CDN domain: SDK JS and CSS, styleJSON, vector tiles (tile.json/.pbf), sprites, glyphs
  *
  * Without the CDN domain the loader succeeds but the map stays blank.
@@ -29,8 +29,12 @@ const CSP: McpUiResourceCsp = {
   // and route pins use inline SVG as data URIs. Without them, markers alone disappear entirely.
   // (Per the spec, one resourceDomains list maps to img/script/style/font/media-src together, so
   // it cannot be narrowed further.)
+  // blob: also covers the SDK's blob URL web worker, which falls back to script-src.
   resourceDomains: [config.inavi.domain, config.inavi.cdnDomain, 'data:', 'blob:'],
-  connectDomains: [config.inavi.domain, config.inavi.cdnDomain, 'data:', 'blob:'],
+  // fetch/XHR only: style JSON, tile.json, vector tiles, sprites and glyphs from the CDN, and the
+  // indoor map GeoJSON from the API domain. data: and blob: URLs are only ever image or worker
+  // sources, never fetched, so they are not needed here.
+  connectDomains: [config.inavi.domain, config.inavi.cdnDomain],
 };
 
 /**
