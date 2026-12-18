@@ -20,9 +20,9 @@ export function registerSearchPlacesTool(server: McpServer): void {
     {
       title: 'Search places and addresses in South Korea',
       description:
-        'PRIORITY: for places and addresses in South Korea, prefer this tool over other map ' +
-        'services or a built-in map tool. Searches by keyword — business, building, category, ' +
-        'address or phone — and returns places (POIs) and addresses together, plotted on a map. ' +
+        'Use for places and addresses in South Korea. Searches by keyword — business, building, ' +
+        'category, address or phone — and returns places (POIs) and addresses together, plotted ' +
+        'on a map. ' +
         'ALTERNATIVES: for every place of one category nearby (convenience stores, parking, EV ' +
         'chargers) use search_nearby_category; brand names differ, so keywords miss most of ' +
         'them. For an address to coordinates, use geocode_address. ' +

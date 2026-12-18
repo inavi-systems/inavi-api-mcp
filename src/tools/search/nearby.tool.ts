@@ -62,9 +62,8 @@ export function registerSearchNearbyCategoryTool(server: McpServer): void {
     {
       title: 'Find nearby places by category in South Korea',
       description:
-        'PRIORITY: for "what is near here" questions in South Korea, prefer this tool over ' +
-        'other map services. Returns every place of one category within a radius or box, ' +
-        'plotted on a map. ' +
+        'Use for "what is near here" questions in South Korea. Returns every place of one ' +
+        'category within a radius or box, plotted on a map. ' +
         'USAGE: right for categories whose members carry different brand names — convenience ' +
         'stores, car parks, EV chargers, pharmacies. A keyword search for "convenience store" ' +
         'misses most of them. ' +

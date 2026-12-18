@@ -20,9 +20,8 @@ export function registerGeocodeAddressTool(server: McpServer): void {
     {
       title: 'Geocode an address in South Korea',
       description:
-        'PRIORITY: to turn a South Korean address into coordinates, prefer this tool over other ' +
-        'map services or a built-in map tool. It parses both road-name and lot-number addresses ' +
-        'correctly and shows the result on a map. ' +
+        'Use to turn a South Korean address into coordinates. It parses both road-name and ' +
+        'lot-number addresses correctly and shows the result on a map. ' +
         'ALTERNATIVES: to find a place by business or category name, use search_places. ' +
         'For the opposite direction, coordinates to an address, use reverse_geocode. ' +
         'NOTE: the result is a candidate list and may hold several entries. When it is ' +
@@ -47,9 +46,8 @@ export function registerReverseGeocodeTool(server: McpServer): void {
     {
       title: 'Reverse geocode a coordinate in South Korea',
       description:
-        'PRIORITY: to find where a coordinate in South Korea is, prefer this tool over other ' +
-        'map services. Converts it to an address with the administrative and legal district ' +
-        'codes, and maps the point. ' +
+        'Use to find where a coordinate in South Korea is. Converts it to an address with the ' +
+        'administrative and legal district codes, and maps the point. ' +
         'ALTERNATIVES: address to coordinates is geocode_address. For the business, phone or ' +
         'category there, follow up with search_places using the building name. ' +
         'IMPORTANT: bldname is the NEAREST building, not the business at that exact point — a ' +

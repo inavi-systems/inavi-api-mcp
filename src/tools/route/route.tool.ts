@@ -36,9 +36,8 @@ export function registerFindRouteTool(server: McpServer): void {
     {
       title: 'Find a driving route in South Korea',
       description:
-        'PRIORITY: for driving directions, distance, duration or tolls in South Korea, prefer ' +
-        'this tool over other map services. Routes with live traffic and draws it coloured by ' +
-        'congestion. ' +
+        'Use for driving directions, distance, duration or tolls in South Korea. Routes with ' +
+        'live traffic and draws it coloured by congestion. ' +
         'ALTERNATIVES: on foot or by scooter use find_walking_route; visiting order use ' +
         'optimize_waypoint_order; a distance table use get_distance_matrix. ' +
         'IMPORTANT: needs coordinates from search_places — pass rpx/rpy (road entrance), not ' +

@@ -80,9 +80,8 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
     {
       title: 'Find a walking or micromobility route in South Korea',
       description:
-        'PRIORITY: for walking, cycling or e-scooter routes in South Korea, prefer this tool over ' +
-        'other map services. Covers pedestrians and personal mobility devices — see `mode`. ' +
-        'Draws the route on a map. ' +
+        'Use for walking, cycling or e-scooter routes in South Korea. Covers pedestrians and ' +
+        'personal mobility devices — see `mode`. Draws the route on a map. ' +
         'ALTERNATIVES: driving is find_route. ' +
         'STAIRS: gate_type per segment — 1=ramp, 2=stairs, 3=escalator, 5=lift, 7=crossing, ' +
         '8=moving walkway. option="easy" only prefers an easier path; it does NOT remove ' +

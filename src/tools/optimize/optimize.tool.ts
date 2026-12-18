@@ -56,8 +56,8 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
     {
       title: 'Optimise the order of stops in South Korea',
       description:
-        'PRIORITY: to decide the order to visit several places in South Korea, prefer this tool ' +
-        'over other map services. Reorders stops for the shortest total distance. ' +
+        'Use to decide the order to visit several places in South Korea. Reorders stops for the ' +
+        'shortest total distance. ' +
         'ALTERNATIVES: order already set — find_route with `vias`; a distance table — ' +
         'get_distance_matrix. ' +
         'USAGE: call it when the order itself is the question. ' +
