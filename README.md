@@ -12,13 +12,48 @@ AI 어시스턴트가 INAVI Maps API를 **직접 호출**해 장소·주소·경
 
 ---
 
-## API Key 발급
-API Key 발급은 [이 곳](https://mapsapi.inavisys.com/map-start-guide)에서 확인해주세요.
-> **이 서버는 API Key 없이 시작되지 않습니다.** 아래 빠른 시작의 `INAVI_APPKEY`에 발급받은 키를 넣어 주세요.
+## 원격 커넥터
+
+원격 MCP 서버를 지원하는 호스트(Claude, ChatGPT 등)에서는 설치 없이 아래 주소를 커넥터로 추가해 사용할 수 있습니다.
+
+| 항목 | 값 |
+|---|---|
+| 주소 | `https://mcp.inavisys.com/api` |
+| 전송 방식 | Streamable HTTP |
+| 인증 | OAuth (INAVI Maps 계정으로 로그인) |
+| 준비물 | 요금제가 적용된 앱이 있는 [INAVI Maps](https://mapsapi.inavisys.com/) 계정 |
+
+API Key를 직접 입력하지 않습니다. 로그인할 때 이 커넥터가 사용할 INAVI Maps 앱을 고르면, 그 앱의 API Key로 INAVI Maps API를 호출합니다.
+
+### 추가하는 방법
+
+메뉴 이름과 위치는 호스트 버전에 따라 다를 수 있습니다.
+
+| 호스트 | 방법 |
+|---|---|
+| Claude | Settings > Connectors > Add custom connector에서 주소를 붙여 넣고, 연결할 때 INAVI Maps 계정으로 로그인합니다 |
+| ChatGPT | 개발자 모드를 켠 뒤 앱(커넥터) 설정에서 새 커넥터를 만들고 주소를 붙여 넣은 다음, INAVI Maps 계정으로 로그인합니다 |
+
+제공하는 도구는 로컬 설치와 같습니다. [사용 가능한 도구](#사용-가능한-도구)를 참고하세요.
+
+### 원격 커넥터 문제 해결
+
+| 증상 | 확인할 것 |
+|---|---|
+| 도구 호출이 "연결에 선택한 앱이 소유자 요청으로 정지되었다"는 오류로 끝난다 | 다시 시도해도 해결되지 않습니다. [INAVI Maps](https://mapsapi.inavisys.com/)에서 앱 상태를 확인해 재개하거나, 커넥터를 다시 연결해 다른 앱을 고르세요 |
+| 다시 로그인하라는 요청이 뜬다 | 토큰이 만료·무효이거나 선택한 앱이 더 이상 없는 경우입니다. 다시 로그인하고 앱을 고르세요 |
+| 일시적으로 사용할 수 없다는 오류(`temporarily_unavailable`) | 잠시 후 다시 시도하세요 |
+| 다른 앱으로 바꾸거나 연결을 끊고 싶다 | 호스트의 커넥터 설정에서 INAVI Maps 커넥터를 삭제합니다. 다른 앱을 쓰려면 삭제한 뒤 다시 추가하고, 로그인할 때 다른 앱을 고르세요 |
 
 ---
 
-## 빠른 시작
+## API Key 발급
+로컬 설치에 쓰는 API Key 발급은 [이 곳](https://mapsapi.inavisys.com/map-start-guide)에서 확인해주세요. 원격 커넥터는 API Key를 입력하지 않습니다.
+> **로컬 설치(npm)는 API Key 없이 시작되지 않습니다.** 아래 빠른 시작의 `INAVI_APPKEY`에 발급받은 키를 넣어 주세요.
+
+---
+
+## 빠른 시작 (로컬 설치)
 
 Claude Desktop, Cursor, VS Code, Claude Code, Codex, Windsurf 등 다양한 MCP 호스트에서 사용할 수 있습니다.
 
