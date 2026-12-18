@@ -5,6 +5,7 @@ import {
   findCategoryCodes,
   type CategoryCode,
 } from '@/tools/lookup/category-codes';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 const inputSchema = {
   query: z
@@ -52,6 +53,7 @@ export function registerLookupCategoryCodeTool(server: McpServer): void {
         'one brand.',
       inputSchema,
       outputSchema,
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
     },
     ({ query, limit }) => {
       const matches: CategoryCode[] = findCategoryCodes(query, limit);

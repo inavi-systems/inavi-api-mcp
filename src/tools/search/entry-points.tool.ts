@@ -8,6 +8,7 @@ import { toolResult } from '@/tools/common/tool-result';
 import { dataEnvelopeOutputSchema } from '@/tools/common/schema/inavi-response.schema';
 import { showMapInputSchema } from '@/tools/common/schema/show-map.input.schema';
 import { optimalPositionDataSchema } from '@/tools/search/schema/search.output.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 const inputSchema = {
   ...showMapInputSchema,
@@ -47,6 +48,7 @@ export function registerFindEntryPointsTool(server: McpServer): void {
         'NOTE: the returned coordinates are numbers, not strings.',
       inputSchema,
       outputSchema: dataEnvelopeOutputSchema(optimalPositionDataSchema, 'Road entry points'),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {
