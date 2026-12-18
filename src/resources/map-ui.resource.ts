@@ -34,6 +34,15 @@ const CSP: McpUiResourceCsp = {
 };
 
 /**
+ * Origin the view belongs to, used by ChatGPT for "Open in app" and link handling.
+ *
+ * Sent only as the `openai/widgetDomain` alias, not as `_meta.ui.domain`: the spec leaves the
+ * `ui.domain` format to each host, and other hosts expect their own sandbox origin there.
+ * Hosts ignore `openai/*` keys they do not know.
+ */
+const WIDGET_DOMAIN = 'https://mapsapi.inavisys.com';
+
+/**
  * Ships the CSP in two places.
  *
  * The spec (`McpUiResourceMeta`) and the ext-apps reference host read `_meta.ui.csp`, but
@@ -44,6 +53,7 @@ const CSP: McpUiResourceCsp = {
 const UI_META = {
   ui: { csp: CSP },
   csp: CSP,
+  'openai/widgetDomain': WIDGET_DOMAIN,
 } as const;
 
 export function registerMapUiResource(server: McpServer): void {
