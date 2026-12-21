@@ -29,7 +29,7 @@
   },
   "homepage": "https://github.com/inavi-systems/inavi-api-mcp#readme",
   "bugs": {
-    "url": "https://github.com/inavi-systems/inavi-api-mcp/issues"
+    "url": "https://mapsapi.inavisys.com/community/"
   },
   "type": "module",
   "main": "dist/server.js",
