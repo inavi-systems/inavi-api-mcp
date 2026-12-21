@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { fromProjectRoot } from '@/utils/paths';
+import { SERVER_ICON_PNG_DATA_URI } from '@/server-icon';
 import { registerMapUiResource } from '@/resources/map-ui.resource';
 import { registerSearchPlacesTool } from '@/tools/search/search.tool';
 import { registerSearchNearbyCategoryTool } from '@/tools/search/nearby.tool';
@@ -48,6 +49,7 @@ export function createMcpServer(): McpServer {
     {
       name: packageJson.name,
       version: packageJson.version,
+      title: 'INAVI Maps',
       websiteUrl: 'https://mapsapi.inavisys.com/',
       icons: [
         {
@@ -55,6 +57,8 @@ export function createMcpServer(): McpServer {
           mimeType: 'image/x-icon',
           sizes: ['125x125'],
         },
+        // Inline copy for hosts that show only embedded icons and never fetch icon URLs.
+        { src: SERVER_ICON_PNG_DATA_URI, mimeType: 'image/png', sizes: ['512x512'] },
       ],
     },
     { capabilities: { logging: {} }, instructions: SERVER_INSTRUCTIONS },
