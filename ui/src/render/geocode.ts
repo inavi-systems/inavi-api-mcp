@@ -5,6 +5,11 @@ import { formatDistance } from '../shared/dom';
 import { drawFeatures, featureList, featurePositions, type MapFeature } from './result';
 import type { RenderResult } from './result';
 
+export interface GeocodeRenderOptions {
+  /** Number of the first candidate. A later page continues from the earlier ones. Defaults to 1. */
+  firstNumber?: number;
+}
+
 /**
  * Geocoding result rendering. (Based on example: marker-basic)
  *
@@ -15,12 +20,14 @@ export function renderGeocode(
   inavi: InaviNamespace,
   map: InaviMap,
   payload: ToolPayload,
+  options: GeocodeRenderOptions = {},
 ): RenderResult {
   const features = readAdmList(payload.data)
     .map(toFeature)
     .filter((feature): feature is MapFeature => feature !== undefined);
 
-  drawFeatures(inavi, map, features);
+  const { firstNumber } = options;
+  drawFeatures(inavi, map, features, { firstNumber });
 
   const total = payload.data?.totalcount;
   const summary =
@@ -31,7 +38,7 @@ export function renderGeocode(
 
   return {
     coordinates: featurePositions(features),
-    listHtml: featureList(features),
+    listHtml: featureList(features, { firstNumber }),
     summary,
   };
 }

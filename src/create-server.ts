@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { fromProjectRoot } from '@/utils/paths';
+import { SERVER_ICON_PNG_DATA_URI } from '@/server-icon';
 import { registerMapUiResource } from '@/resources/map-ui.resource';
 import { registerSearchPlacesTool } from '@/tools/search/search.tool';
 import { registerSearchNearbyCategoryTool } from '@/tools/search/nearby.tool';
@@ -25,18 +26,17 @@ export const packageJson = JSON.parse(readFileSync(fromProjectRoot('package.json
 /**
  * Server instructions the host receives at initialization and adds to the model context.
  *
- * Some hosts, such as Claude Desktop, ship their own map tools and pick those first even for
- * locations in Korea unless told otherwise. Tool descriptions alone can hardly override that, so
- * the selection criteria are pinned at the server level.
+ * States the coverage and what the tools return, so the model knows when their results apply.
  */
 const SERVER_INSTRUCTIONS = [
   'This server answers location questions about SOUTH KOREA using the INAVI Maps API, and',
   'renders the results on a live map inside the conversation.',
   '',
-  '- For any place, address or route in South Korea, use the tools on this server.',
-  '- Do not answer from another map service or from general knowledge instead. The data here is',
-  '  more accurate for South Korea, and only these tools can draw a map in the conversation.',
-  '- Areas outside South Korea are not supported. Use other means only in that case.',
+  '- The tools return current South Korean map data: places, addresses, routes and',
+  '  administrative boundaries.',
+  '- Answers about places, routes and boundaries in South Korea should be based on the tool',
+  '  results.',
+  '- Areas outside South Korea are not covered.',
 ].join('\n');
 
 /**
@@ -46,7 +46,21 @@ const SERVER_INSTRUCTIONS = [
  */
 export function createMcpServer(): McpServer {
   const server = new McpServer(
-    { name: packageJson.name, version: packageJson.version },
+    {
+      name: packageJson.name,
+      version: packageJson.version,
+      title: 'INAVI Maps',
+      websiteUrl: 'https://mapsapi.inavisys.com/',
+      icons: [
+        {
+          src: 'https://mapsapi.inavisys.com/favicon.ico',
+          mimeType: 'image/x-icon',
+          sizes: ['125x125'],
+        },
+        // Inline copy for hosts that show only embedded icons and never fetch icon URLs.
+        { src: SERVER_ICON_PNG_DATA_URI, mimeType: 'image/png', sizes: ['512x512'] },
+      ],
+    },
     { capabilities: { logging: {} }, instructions: SERVER_INSTRUCTIONS },
   );
   registerAll(server);

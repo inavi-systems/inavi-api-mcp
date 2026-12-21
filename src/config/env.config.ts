@@ -118,6 +118,7 @@ const httpEnvSchema = z.object({
     z.string().url('ALERT_WEBHOOK_URL must be a URL.').optional(),
   ),
   ALERT_ENVIRONMENT: optionalString.transform((value) => value ?? 'LOCAL'),
+  OPENAI_APPS_CHALLENGE: optionalString,
 });
 
 export interface HttpConfig {
@@ -145,6 +146,8 @@ export interface HttpConfig {
     webhookUrl: string | undefined;
     environment: string;
   };
+  /** Token served for app directory domain verification; unset serves nothing. */
+  appsChallenge: string | undefined;
 }
 
 /** Settings for the remote (Streamable HTTP + OAuth) transport. */
@@ -167,5 +170,6 @@ export function loadHttpConfig(source: EnvSource = process.env): HttpConfig {
       cacheMaxEntries: httpEnv.APP_KEY_CACHE_MAX_ENTRIES,
     },
     alert: { webhookUrl: httpEnv.ALERT_WEBHOOK_URL, environment: httpEnv.ALERT_ENVIRONMENT },
+    appsChallenge: httpEnv.OPENAI_APPS_CHALLENGE,
   };
 }

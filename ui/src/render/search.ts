@@ -30,6 +30,8 @@ export interface SearchCounts {
 export interface SearchRenderOptions {
   /** Kind to put on the map. Defaults to places. */
   view?: SearchView;
+  /** Number of the first result. A later page continues from the earlier ones. Defaults to 1. */
+  firstNumber?: number;
 }
 
 /**
@@ -67,11 +69,12 @@ export function renderSearch(
   );
 
   // Dozens of results, so they are clustered. render/cluster.ts owns the clustering rules.
-  drawFeatures(inavi, map, features, { cluster: true });
+  const { firstNumber } = options;
+  drawFeatures(inavi, map, features, { cluster: true, firstNumber });
 
   return {
     coordinates: featurePositions(features),
-    listHtml: featureList(features),
+    listHtml: featureList(features, { firstNumber }),
     summary: buildSummary(counts, view, payload.data ?? {}),
   };
 }

@@ -133,6 +133,11 @@ const INFO_OFFSET: [number, number] = [0, -40];
 export interface DrawFeatureOptions {
   /** Cluster when there are many points (unified search). */
   cluster?: boolean;
+  /**
+   * Number on the first pin without a label. Defaults to 1. A later page continues from the
+   * earlier ones (`startposition` + 1), and the list must get the same value (`featureList`).
+   */
+  firstNumber?: number;
 }
 
 /**
@@ -157,8 +162,9 @@ export function drawFeatures(
     closeButton: false,
   });
 
+  const firstNumber = options.firstNumber ?? 1;
   const markers = features.map((feature, index) => {
-    const pin = buildPin(feature, index);
+    const pin = buildPin(feature, firstNumber + index);
     if (!options.cluster) attachHover(pin, map, infoWindow, feature);
 
     return new inavi.maps.Marker({
@@ -173,9 +179,9 @@ export function drawFeatures(
   if (options.cluster) attachClusterer(inavi, map, markers, features, infoWindow);
 }
 
-/** A single pin. Without text, the index goes in. */
-function buildPin(feature: MapFeature, index: number): HTMLElement {
-  const label = feature.label ?? String(index + 1);
+/** A single pin. Without text, its number goes in. */
+function buildPin(feature: MapFeature, number: number): HTMLElement {
+  const label = feature.label ?? String(number);
   const pin = createPinElement(label, featureColor(feature));
   return feature.decorate ? feature.decorate(pin) : pin;
 }
@@ -271,11 +277,16 @@ export interface FeatureListOptions {
    * markers that do not exist.
    */
   marker?: boolean;
+  /** Number on the first row. Defaults to 1. Must match the pins (`DrawFeatureOptions`). */
+  firstNumber?: number;
 }
 
 export function featureList(features: MapFeature[], options: FeatureListOptions = {}): string {
   const marker = options.marker !== false;
-  return features.map((feature, index) => featureItem(feature, index, marker)).join('');
+  const firstNumber = options.firstNumber ?? 1;
+  return features
+    .map((feature, index) => featureItem(feature, firstNumber + index, marker))
+    .join('');
 }
 
 /**
@@ -314,7 +325,7 @@ export function featurePositions(features: MapFeature[]): LngLatLike[] {
  * `data-send` when handing over to the conversation (conversation.ts). Both are handled by
  * delegation, so here only the values are attached.
  */
-function featureItem(feature: MapFeature, index: number, marker = true): string {
+function featureItem(feature: MapFeature, number: number, marker = true): string {
   const route = feature.routePosition ?? feature.position;
   // Do not write the same line twice for results whose title is the address itself (geocoding).
   const primary = primaryAddress(feature.address);
@@ -339,7 +350,7 @@ function featureItem(feature: MapFeature, index: number, marker = true): string 
       ${badgeHtml(
         'result-index',
         // Arrows on the map have no number. The badge must match so both read as one image.
-        feature.art === 'arrow' ? '' : String(index + 1),
+        feature.art === 'arrow' ? '' : String(number),
         marker ? featureColor(feature) : undefined,
         feature.art,
       )}

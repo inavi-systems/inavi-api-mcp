@@ -16,6 +16,7 @@ import {
   matrixPlaces,
   waypointPlaceInput,
 } from '@/tools/common/schema/waypoint-place.input.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 /**
  * A single point. A new one is built for each of `points` and `dests`.
@@ -115,8 +116,8 @@ export function registerGetDistanceMatrixTool(server: McpServer): void {
     {
       title: 'Get a distance and duration matrix in South Korea',
       description:
-        'PRIORITY: for a table of driving distances and times between several points in South ' +
-        'Korea, prefer this tool over other map services. Returns the whole matrix in one call. ' +
+        'Use for a table of driving distances and times between several points in South Korea. ' +
+        'Returns the whole matrix in one call. ' +
         'USAGE: right for "which of these is closest?" or comparing delivery times across sites. ' +
         'ALTERNATIVES: a drawn route — find_route; a visiting order — optimize_waypoint_order. ' +
         'Split origins and destinations with `dests` when they differ, for example five ' +
@@ -125,6 +126,7 @@ export function registerGetDistanceMatrixTool(server: McpServer): void {
         'MAP: pass place on each point, copied from the search result it came from.',
       inputSchema,
       outputSchema: dataEnvelopeOutputSchema(matrixDataSchema, 'Distance and duration matrix'),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {

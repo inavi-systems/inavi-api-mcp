@@ -11,8 +11,9 @@ import { WebhookAlertClient } from '@/clients/webhook-alert.client';
 import type { HttpConfig } from '@/config/env.config';
 import { appKeyContext } from '@/context/app-key.context';
 import { createMcpServer } from '@/create-server';
+import { appsChallengeHandler } from '@/http/apps-challenge.handler';
 import { healthHandler } from '@/http/health.handler';
-import { HEALTH_PATH } from '@/http/http.constants';
+import { APPS_CHALLENGE_PATH, HEALTH_PATH } from '@/http/http.constants';
 import { McpHandler } from '@/http/mcp.handler';
 import { AppKeyMiddleware } from '@/http/middleware/app-key.middleware';
 import { bearerAuthMiddleware } from '@/http/middleware/bearer-auth.middleware';
@@ -101,6 +102,9 @@ export function createHttpApp(config: HttpConfig, overrides: HttpAppOverrides = 
 
   app.use(metadata.path, metadataHandler(metadata.document));
   app.get(HEALTH_PATH, healthHandler);
+  if (config.appsChallenge) {
+    app.get(APPS_CHALLENGE_PATH, appsChallengeHandler(config.appsChallenge));
+  }
   app.post(
     mcpPath,
     bearerAuthMiddleware(accessTokenVerifier, metadata),

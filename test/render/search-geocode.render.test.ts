@@ -107,6 +107,17 @@ describe('renderSearch (based on a real integrated search response)', () => {
     // The hidden side is still reported by count.
     expect(result.summary).toBe('장소 1건');
   });
+
+  it('numbers pins and list rows from the page start, not from 1 on every page', () => {
+    const { inavi, map, markers } = createFakeInavi();
+
+    const result = renderSearch(inavi, map, searchPayload, { firstNumber: 21 });
+
+    expect((markers[0]?.icon as HTMLElement).textContent).toBe('21');
+    expect((markers[1]?.icon as HTMLElement).textContent).toBe('22');
+    expect(result.listHtml).toContain('<b>21</b>');
+    expect(result.listHtml).not.toContain('<b>1</b>');
+  });
 });
 
 describe('renderGeocode (based on a real geocoding response)', () => {
@@ -142,5 +153,14 @@ describe('renderGeocode (based on a real geocoding response)', () => {
 
     expect(result.coordinates).toHaveLength(0);
     expect(result.summary).toBe('변환된 좌표가 없습니다.');
+  });
+
+  it('numbers candidates from the page start, the same on pins and list rows', () => {
+    const { inavi, map, markers } = createFakeInavi();
+
+    const result = renderGeocode(inavi, map, geocodePayload, { firstNumber: 11 });
+
+    expect((markers[0]?.icon as HTMLElement).textContent).toBe('11');
+    expect(result.listHtml).toContain('<b>11</b>');
   });
 });
