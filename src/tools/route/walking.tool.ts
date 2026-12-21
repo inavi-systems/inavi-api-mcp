@@ -13,6 +13,7 @@ import {
   waypointPlaceInput,
 } from '@/tools/common/schema/waypoint-place.input.schema';
 import { walkingRouteDataSchema } from '@/tools/route/schema/route.output.schema';
+import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
 
 /** All 5 option values are valid. The scheme differs entirely from cars, hence a separate tool. */
 const OPTION_MAP = {
@@ -79,9 +80,8 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
     {
       title: 'Find a walking or micromobility route in South Korea',
       description:
-        'PRIORITY: for walking, cycling or e-scooter routes in South Korea, prefer this tool over ' +
-        'other map services. Covers pedestrians and personal mobility devices — see `mode`. ' +
-        'Draws the route on a map. ' +
+        'Use for walking, cycling or e-scooter routes in South Korea. Covers pedestrians and ' +
+        'personal mobility devices — see `mode`. Draws the route on a map. ' +
         'ALTERNATIVES: driving is find_route. ' +
         'STAIRS: gate_type per segment — 1=ramp, 2=stairs, 3=escalator, 5=lift, 7=crossing, ' +
         '8=moving walkway. option="easy" only prefers an easier path; it does NOT remove ' +
@@ -95,6 +95,7 @@ export function registerFindWalkingRouteTool(server: McpServer): void {
         walkingRouteDataSchema,
         'Walking or micromobility route',
       ),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {
