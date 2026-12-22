@@ -12,7 +12,7 @@ import {
   waypointPlaceInput,
 } from '@/tools/common/schema/waypoint-place.input.schema';
 import { optimizeDataSchema } from '@/tools/route/schema/route.output.schema';
-import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
+import { readOnlyToolInfo } from '@/tools/common/tool-annotations';
 
 const inputSchema = {
   ...showMapInputSchema,
@@ -54,7 +54,7 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
     server,
     'optimize_waypoint_order',
     {
-      title: 'Optimise the order of stops in South Korea',
+      ...readOnlyToolInfo('Optimise the order of stops in South Korea'),
       description:
         'Use to decide the order to visit several places in South Korea. Reorders stops for the ' +
         'shortest total distance. ' +
@@ -68,7 +68,6 @@ export function registerOptimizeWaypointOrderTool(server: McpServer): void {
         'result it came from.',
       inputSchema,
       outputSchema: dataEnvelopeOutputSchema(optimizeDataSchema, 'Optimised waypoint order'),
-      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {

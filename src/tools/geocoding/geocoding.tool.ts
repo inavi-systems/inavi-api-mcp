@@ -11,14 +11,14 @@ import {
   geocodeDataSchema,
   reverseGeocodeDataSchema,
 } from '@/tools/geocoding/schema/geocoding.output.schema';
-import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
+import { readOnlyToolInfo } from '@/tools/common/tool-annotations';
 
 export function registerGeocodeAddressTool(server: McpServer): void {
   registerAppTool(
     server,
     'geocode_address',
     {
-      title: 'Geocode an address in South Korea',
+      ...readOnlyToolInfo('Geocode an address in South Korea'),
       description:
         'Use to turn a South Korean address into coordinates. It parses both road-name and ' +
         'lot-number addresses correctly and shows the result on a map. ' +
@@ -28,7 +28,6 @@ export function registerGeocodeAddressTool(server: McpServer): void {
         'ambiguous, let the user choose rather than picking the first one.',
       inputSchema: geocodeAddressInputSchema,
       outputSchema: dataEnvelopeOutputSchema(geocodeDataSchema, 'Geocoding results'),
-      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {
@@ -44,7 +43,7 @@ export function registerReverseGeocodeTool(server: McpServer): void {
     server,
     'reverse_geocode',
     {
-      title: 'Reverse geocode a coordinate in South Korea',
+      ...readOnlyToolInfo('Reverse geocode a coordinate in South Korea'),
       description:
         'Use to find where a coordinate in South Korea is. Converts it to an address with the ' +
         'administrative and legal district codes, and maps the point. ' +
@@ -55,7 +54,6 @@ export function registerReverseGeocodeTool(server: McpServer): void {
         'NOTE: data comes back empty when nothing matches.',
       inputSchema: reverseGeocodeInputSchema,
       outputSchema: dataEnvelopeOutputSchema(reverseGeocodeDataSchema, 'Reverse geocoding result'),
-      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {

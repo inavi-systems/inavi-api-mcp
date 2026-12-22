@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { config } from '@/config/env.config';
 import { appKeyContext } from '@/context/app-key.context';
-import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
+import { readOnlyToolInfo } from '@/tools/common/tool-annotations';
 import { mapConfigOutputSchema } from '@/tools/app/schema/map-config.output.schema';
 
 /**
@@ -25,13 +25,12 @@ export function registerGetMapConfigTool(server: McpServer): void {
     server,
     'get_map_config',
     {
-      title: 'Get map configuration',
+      ...readOnlyToolInfo('Get map configuration'),
       description:
         'Internal to the map template. Returns the values needed to load the INAVI Maps Web SDK. ' +
         'There is nothing here to show in the conversation.',
       inputSchema: {},
       outputSchema: mapConfigOutputSchema,
-      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { visibility: ['app'] } },
     },
     () => {
