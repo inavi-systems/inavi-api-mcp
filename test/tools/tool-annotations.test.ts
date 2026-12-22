@@ -44,4 +44,11 @@ describe('tool annotations', () => {
       expect(tool.annotations, tool.name).toMatchObject(EXPECTED_ANNOTATIONS);
     }
   });
+
+  it('every tool repeats its title in the annotations, next to unchanged hints', () => {
+    for (const tool of tools) {
+      expect(tool.title, tool.name).toBeTruthy();
+      expect(tool.annotations, tool.name).toEqual({ title: tool.title, ...EXPECTED_ANNOTATIONS });
+    }
+  });
 });

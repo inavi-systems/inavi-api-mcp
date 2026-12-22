@@ -5,7 +5,7 @@ import {
   findCategoryCodes,
   type CategoryCode,
 } from '@/tools/lookup/category-codes';
-import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
+import { readOnlyToolInfo } from '@/tools/common/tool-annotations';
 
 const inputSchema = {
   query: z
@@ -42,7 +42,7 @@ export function registerLookupCategoryCodeTool(server: McpServer): void {
   server.registerTool(
     'lookup_category_code',
     {
-      title: 'Look up a place category code',
+      ...readOnlyToolInfo('Look up a place category code'),
       description:
         `Searches ${CATEGORY_COUNT} INAVI Maps place-category codes for South Korea by name and ` +
         'returns the codes. Runs locally — no API call. ' +
@@ -53,7 +53,6 @@ export function registerLookupCategoryCodeTool(server: McpServer): void {
         'one brand.',
       inputSchema,
       outputSchema,
-      annotations: READ_ONLY_TOOL_ANNOTATIONS,
     },
     ({ query, limit }) => {
       const matches: CategoryCode[] = findCategoryCodes(query, limit);
