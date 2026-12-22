@@ -11,7 +11,7 @@ import { dataEnvelopeOutputSchema } from '@/tools/common/schema/inavi-response.s
 import { findRouteInputSchema } from '@/tools/route/schema/find-route.input.schema';
 import { collectWaypointPlaces } from '@/tools/common/schema/waypoint-place.input.schema';
 import { routeDataSchema } from '@/tools/route/schema/route.output.schema';
-import { READ_ONLY_TOOL_ANNOTATIONS } from '@/tools/common/tool-annotations';
+import { readOnlyToolInfo } from '@/tools/common/tool-annotations';
 
 /**
  * Each preference is valid for both real-time and predicted routing, so no argument is unusable
@@ -34,7 +34,7 @@ export function registerFindRouteTool(server: McpServer): void {
     server,
     'find_route',
     {
-      title: 'Find a driving route in South Korea',
+      ...readOnlyToolInfo('Find a driving route in South Korea'),
       description:
         'Use for driving directions, distance, duration or tolls in South Korea. Routes with ' +
         'live traffic and draws it coloured by congestion. ' +
@@ -47,7 +47,6 @@ export function registerFindRouteTool(server: McpServer): void {
         'each coordinate came from — without them the map pins show bare coordinates.',
       inputSchema: findRouteInputSchema,
       outputSchema: dataEnvelopeOutputSchema(routeDataSchema, 'Driving route'),
-      annotations: READ_ONLY_TOOL_ANNOTATIONS,
       _meta: { ui: { resourceUri: MAP_UI_URI } },
     },
     async (input) => {
