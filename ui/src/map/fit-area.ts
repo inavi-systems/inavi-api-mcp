@@ -45,6 +45,46 @@ const PANEL_GAP = 24;
 /** Width that must remain for results after avoiding the panel. If narrower, do not avoid it. */
 const MIN_FIT_WIDTH = 160;
 
+/** Room for a pin (36px) between the panel above and the point it marks. */
+const PIN_CLEARANCE = 40;
+
+/** Room for the logo and scale at the bottom. */
+const LOGO_CLEARANCE = 28;
+
+/** Height that must remain for results below a panel lying across the map. */
+const MIN_FIT_HEIGHT = 100;
+
+/**
+ * Fits below a panel that lies across the top of the map, as on narrow frames.
+ *
+ * @param panelBottom Panel's bottom edge measured from the map's top edge.
+ * @param coveredBottom What the host's own bar covers below (covered-area.ts).
+ * @returns `undefined` if too little height is left there.
+ */
+export function fitPaddingBelow(
+  mapHeight: number,
+  panelBottom: number,
+  coveredBottom: number,
+): FitPadding | undefined {
+  const top = panelBottom + PIN_CLEARANCE;
+  const bottom = coveredBottom + LOGO_CLEARANCE;
+  if (mapHeight - top - bottom < MIN_FIT_HEIGHT) return undefined;
+  return { top, bottom, left: FIT_PADDING, right: FIT_PADDING };
+}
+
+/**
+ * Center that puts `position` `offset` pixels below the middle of the map once zoomed by
+ * `zoomChange`. `latSpan` is the latitude the map shows now over `mapHeight` pixels.
+ */
+export function centerAbove(
+  [lng, lat]: LngLatLike,
+  offset: number,
+  view: { latSpan: number; mapHeight: number; zoomChange: number },
+): LngLatLike {
+  const degreesPerPixel = view.latSpan / view.mapHeight / 2 ** view.zoomChange;
+  return [lng, lat + offset * degreesPerPixel];
+}
+
 /**
  * Fits while avoiding the expanded result panel.
  *

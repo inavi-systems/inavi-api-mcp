@@ -45,7 +45,7 @@ import { onEffectiveThemeChange } from './map/theme';
 import { forwardTaps } from './map/touch';
 import { icon } from './shared/icons';
 import { drawSearchArea } from './map/overlays';
-import { fitPadding, fitTarget } from './map/fit-area';
+import { centerAbove, fitPadding, fitPaddingBelow, fitTarget } from './map/fit-area';
 import {
   getRequestedVias,
   getSearchArguments,
@@ -389,7 +389,8 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
       positions: result.coordinates,
       focusOnMap: (position) => {
         // Centering alone cannot single out a pin (focusZoom in marker-link.ts).
-        map.flyTo(position, { zoom: focusZoom(map.getZoom()), duration: 450 });
+        const zoom = focusZoom(map.getZoom());
+        map.flyTo(clearOfPanel(map, position, zoom), { zoom, duration: 450 });
       },
       revealList: openList,
       foldList: closeList,
@@ -1151,7 +1152,32 @@ function panelAwarePadding(): FitPadding {
   if (!listOpen) return fitPadding(mapRect.width, undefined, covered);
 
   const panelRect = requireElement('panel').getBoundingClientRect();
+  if (liesAcross(panelRect, mapRect)) {
+    const below = fitPaddingBelow(mapRect.height, panelRect.bottom - mapRect.top, covered.bottom);
+    if (below) return below;
+  }
   return fitPadding(mapRect.width, panelRect.right - mapRect.left, covered);
+}
+
+/** On narrow frames the panel lies across the map instead of beside it (styles.css). */
+function liesAcross(panel: DOMRect, map: DOMRect): boolean {
+  return panel.width > map.width / 2;
+}
+
+/** Center for a picked row: its pin must not end up under a panel lying across the map. */
+function clearOfPanel(map: InaviMap, position: LngLatLike, zoom: number): LngLatLike {
+  const mapRect = requireElement('map').getBoundingClientRect();
+  const panelRect = requireElement('panel').getBoundingClientRect();
+  if (!listOpen || !liesAcross(panelRect, mapRect)) return position;
+
+  const freeBottom = mapRect.height - currentCoveredArea().bottom;
+  const offset = (panelRect.bottom - mapRect.top + freeBottom) / 2 - mapRect.height / 2;
+  const { north, south } = map.getBounds();
+  return centerAbove(position, offset, {
+    latSpan: north - south,
+    mapHeight: mapRect.height,
+    zoomChange: zoom - map.getZoom(),
+  });
 }
 
 /**

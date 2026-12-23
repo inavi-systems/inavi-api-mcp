@@ -1254,6 +1254,47 @@ body.list-collapsed .pager {
 }
 
 /*
+ * Narrow frames (phones). The width matches `PHONE_MAX_WIDTH` in covered-area.ts.
+ *
+ * Beside the map the list was too thin: names and addresses wrapped to five lines and more. It
+ * lies across the top instead, leaving the control column free, and takes half the map at most.
+ */
+@media (max-width: 480px) {
+  .panel {
+    /* SDK controls: 29px wide, 10px from the edge. */
+    right: 49px;
+    width: auto;
+    max-height: calc((100% - var(--covered-top) - var(--covered-bottom)) / 2);
+  }
+
+  .pager {
+    padding: 4px 10px;
+  }
+
+  /* The rail's menus open leftward, over the list. */
+  #map .inavi-ctrl-top-right {
+    z-index: 8;
+  }
+
+  /* Nothing is beside the strip down here, and its buttons must not break inside a word. */
+  .map-hint {
+    max-width: calc(100% - 24px);
+  }
+
+  .map-hint-button {
+    white-space: nowrap;
+  }
+
+  /* One line each. Only rows with "details" are cut, as expanding them shows the full text. */
+  .result-item.is-foldable:not(.is-expanded) .result-body strong,
+  .result-item.is-foldable:not(.is-expanded) .result-address {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/*
  * Results with display off (showMap=false) leave a single line without drawing a map.
  * The 100vh of .layout must be released too, so the host's auto-resize actually shrinks.
  */

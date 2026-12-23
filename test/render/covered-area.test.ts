@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { FIT_PADDING, fitPadding } from '../../ui/src/map/fit-area';
+import { centerAbove, FIT_PADDING, fitPadding, fitPaddingBelow } from '../../ui/src/map/fit-area';
 
 vi.mock('../../ui/src/host/app-instance', () => ({ app: { getHostContext: () => undefined } }));
 
@@ -52,5 +52,25 @@ describe('fitPadding with covered areas', () => {
       left: FIT_PADDING,
       right: FIT_PADDING,
     });
+  });
+});
+
+describe('a panel lying across the map', () => {
+  it('fits results into the space below it', () => {
+    expect(fitPaddingBelow(420, 210, 0)).toEqual({
+      top: 250,
+      bottom: 28,
+      left: FIT_PADDING,
+      right: FIT_PADDING,
+    });
+    expect(fitPaddingBelow(420, 300, 0)).toBeUndefined();
+  });
+
+  it('centers above a picked row so its pin lands lower', () => {
+    const view = { latSpan: 0.04, mapHeight: 400, zoomChange: 1 };
+    // 100px down at twice the scale is 0.005 degrees.
+    const [lng, lat] = centerAbove([127, 37], 100, view);
+    expect(lng).toBe(127);
+    expect(lat).toBeCloseTo(37.005, 9);
   });
 });

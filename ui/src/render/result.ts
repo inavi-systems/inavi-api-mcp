@@ -389,7 +389,7 @@ function featureItem(feature: MapFeature, number: number, marker = true): string
     .join('');
 
   return `
-    <li class="result-item" data-pick-name="${escapeHtml(feature.title)}"
+    <li class="result-item${detail ? ' is-foldable' : ''}" data-pick-name="${escapeHtml(feature.title)}"
         data-pick-lng="${route[0]}" data-pick-lat="${route[1]}"
         data-pin-lng="${feature.position[0]}" data-pin-lat="${feature.position[1]}">
       ${badgeHtml(
