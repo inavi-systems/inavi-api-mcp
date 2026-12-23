@@ -30,6 +30,8 @@ export interface InaviBounds {
 
 export interface InaviMapMouseEvent {
   lngLat: InaviLngLat;
+  /** The browser event behind it. Optional in the reference. */
+  originalEvent?: Event;
 }
 
 /**

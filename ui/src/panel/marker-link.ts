@@ -1,4 +1,5 @@
 import type { LngLatLike } from '../map/inavi';
+import { isTouchInput, tapOpensCard } from '../map/touch';
 
 /**
  * Links list <-> markers.
@@ -42,11 +43,15 @@ export interface MarkerLinkOptions {
   focusOnMap: (position: LngLatLike) => void;
   /** Expands a collapsed list. Clicking a marker needs somewhere to show the row. */
   revealList: () => void;
+  /** Collapses the list when an info window needs its space. */
+  foldList?: () => void;
 }
 
 let pins: HTMLElement[] = [];
 let items: HTMLElement[] = [];
 let linkOptions: MarkerLinkOptions | undefined;
+/** Kept apart: results whose rows are not linked to pins have a list to fold too. */
+let foldListOption: (() => void) | undefined;
 
 /** Called before redrawing results. Clears so pins from the last view do not mix in. */
 export function resetMarkerLinks(): void {
@@ -74,6 +79,7 @@ export function registerMarkerPin(pin: HTMLElement): void {
 export function linkMarkersToList(list: HTMLElement, options?: MarkerLinkOptions): boolean {
   items = [...list.querySelectorAll<HTMLElement>('.result-item')];
   linkOptions = options;
+  foldListOption = options?.foldList;
 
   items.forEach((item, index) => {
     item.dataset.index = String(index);
@@ -88,14 +94,17 @@ export function linkMarkersToList(list: HTMLElement, options?: MarkerLinkOptions
   attachListListeners(list);
   pins.forEach((pin, index) => {
     pin.addEventListener('mouseenter', () => {
+      if (isTouchInput()) return;
       highlight(index, 'map');
     });
     pin.addEventListener('mouseleave', () => {
+      if (isTouchInput()) return;
       highlight(undefined, 'map');
     });
     // In renderers that use clustering this listener never fires; see the `focusFromMap` comment.
     pin.addEventListener('click', () => {
-      focusFromMap(index);
+      // A tap opens the info window instead (render/result.ts); the list would cover it.
+      if (!tapOpensCard()) focusFromMap(index);
     });
   });
   return true;
@@ -111,6 +120,11 @@ export function linkMarkersToList(list: HTMLElement, options?: MarkerLinkOptions
 export function focusFromMap(index: number): void {
   linkOptions?.revealList();
   highlight(index, 'map');
+}
+
+/** Collapses the list to make room for an info window. */
+export function foldList(): void {
+  foldListOption?.();
 }
 
 /**

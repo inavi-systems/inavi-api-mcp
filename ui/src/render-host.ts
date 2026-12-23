@@ -42,6 +42,7 @@ import {
 } from './panel/marker-link';
 import { applyStoredMapStyle } from './map/map-style';
 import { onEffectiveThemeChange } from './map/theme';
+import { forwardTaps } from './map/touch';
 import { icon } from './shared/icons';
 import { drawSearchArea } from './map/overlays';
 import { fitPadding, fitTarget } from './map/fit-area';
@@ -391,6 +392,7 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
         map.flyTo(position, { zoom: focusZoom(map.getZoom()), duration: 450 });
       },
       revealList: openList,
+      foldList: closeList,
     });
     renderPager(requireElement('pager'), pagerSpec(payload, options, shownView));
     applyFilterState(hasFilters);
@@ -591,6 +593,13 @@ function syncMode(): void {
 function openList(): void {
   if (listOpen) return;
   listOpen = true;
+  applyListState();
+}
+
+/** Collapses the result list if expanded. */
+function closeList(): void {
+  if (!listOpen) return;
+  listOpen = false;
   applyListState();
 }
 
@@ -1160,6 +1169,10 @@ function applyListState(): void {
   listToggle.setAttribute('aria-label', listOpen ? '목록 접기' : '목록 열기');
   listToggle.classList.toggle('is-active', listOpen);
   listToggle.setAttribute('aria-expanded', String(listOpen));
+  // A row marked while the list was collapsed could not be scrolled to then.
+  if (listOpen) {
+    document.querySelector('.result-item.is-linked')?.scrollIntoView({ block: 'nearest' });
+  }
 
   // The map's usable width changed. The canvas does not re-measure itself.
   notifyResize();
@@ -1169,6 +1182,8 @@ function applyListState(): void {
 function createMap(inavi: InaviNamespace): InaviMap {
   const host = requireElement('map-host');
   host.innerHTML = '<div id="map"></div>';
+
+  forwardTaps(requireElement('map'));
 
   return new inavi.maps.Map({ center: DEFAULT_CENTER, container: 'map', zoom: DEFAULT_ZOOM });
 }

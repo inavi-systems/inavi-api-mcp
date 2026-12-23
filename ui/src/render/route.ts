@@ -6,6 +6,9 @@ import { predictedTimeRows } from './route-times';
 import { drawFeatures, statList, type MapFeature, type PinRole, type StatRow } from './result';
 import type { RenderResult } from './result';
 import { infoCardHtml } from './info-card';
+import { foldList } from '../panel/marker-link';
+import { bringCardIntoView } from '../map/card-view';
+import { pinAt, tapOpensCard } from '../map/touch';
 import { ROUTE_OUTLINE, TRAFFIC_FALLBACK, TRAFFIC_TONE, themed } from '../map/map-colors';
 
 /*
@@ -115,8 +118,8 @@ function attachSegmentInfoWindow(inavi: InaviNamespace, map: InaviMap, paths: Ro
 
   map.on('click', (e) => {
     const hit = findNearestSegment(paths, e.lngLat);
-    // Clicking far from the route closes it.
-    if (!hit) {
+    // Clicking far from the route closes it, and so does a tap that opens a marker's own window.
+    if (!hit || (tapOpensCard() && pinAt(e.originalEvent?.target))) {
       infoWindow.setMap();
       return;
     }
@@ -124,6 +127,7 @@ function attachSegmentInfoWindow(inavi: InaviNamespace, map: InaviMap, paths: Ro
     infoWindow.setPosition(hit.position);
     infoWindow.setContent(segmentInfoContent(hit.path));
     infoWindow.setMap(map);
+    if (tapOpensCard()) bringCardIntoView(map, foldList);
   });
 }
 
