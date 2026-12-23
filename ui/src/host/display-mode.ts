@@ -39,6 +39,26 @@ export function currentDisplayMode(): DisplayMode {
 export function noteHostDisplayMode(mode: DisplayMode | undefined): void {
   if (mode === undefined) return;
   grantedMode = undefined;
+  announceMode();
+}
+
+const modeListeners = new Set<() => void>();
+
+/**
+ * Called when the mode is known from either source: our own request or the host's context. A
+ * mode the user leaves through the host's own button arrives only through the context.
+ *
+ * @returns Stops listening.
+ */
+export function onDisplayModeSettled(listener: () => void): () => void {
+  modeListeners.add(listener);
+  return () => modeListeners.delete(listener);
+}
+
+function announceMode(): void {
+  modeListeners.forEach((listener) => {
+    listener();
+  });
 }
 
 /** True only when the host allows fullscreen. */
@@ -61,6 +81,7 @@ export async function toggleFullscreen(): Promise<void> {
   // The host may not grant the requested mode as-is. Treat the returned value as the truth.
   const result = await app.requestDisplayMode({ mode: next });
   grantedMode = result.mode;
+  announceMode();
   notifyResize();
 }
 
