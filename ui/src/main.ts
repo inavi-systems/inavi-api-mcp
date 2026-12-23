@@ -5,7 +5,8 @@ import { app } from './host/app-instance';
 import { nonEmptyArguments, setLastToolArguments } from './host/tool-context';
 import { resolveToolInput } from './host/map-meta';
 import { setHostTheme } from './map/theme';
-import { noteHostDisplayMode } from './host/display-mode';
+import { applyCoveredArea } from './host/covered-area';
+import { noteHostDisplayMode, onDisplayModeSettled } from './host/display-mode';
 import { startSizeReports } from './host/frame-size';
 import { refreshMapRail } from './rail/map-rail';
 import {
@@ -27,6 +28,7 @@ function applyHostTheme(context: McpUiHostContext | undefined): void {
   // When the display mode changes, the fullscreen icon must flip too. The host reports it via
   // context later than the request response, so sync once more here (display-mode.ts).
   noteHostDisplayMode((context as { displayMode?: 'inline' | 'fullscreen' | 'pip' }).displayMode);
+  applyCoveredArea();
   refreshMapRail();
 }
 
@@ -50,6 +52,10 @@ app.ontoolresult = (params) => {
   // Map data comes from structuredContent, else _meta (some hosts drop _meta).
   void handleToolResult(params);
 };
+
+// Our own request and a rotation change what the host covers without a context change.
+onDisplayModeSettled(applyCoveredArea);
+window.addEventListener('resize', applyCoveredArea);
 
 app.onhostcontextchanged = (context) => applyHostTheme(context);
 

@@ -54,12 +54,31 @@ const MIN_FIT_WIDTH = 160;
  * narrow the SDK cannot fit, so leave it: partly hidden results beat jumping somewhere odd.
  *
  * @param panelRight Panel's right edge measured from the map's left edge. Omit if collapsed.
+ * @param covered What the host's own bars cover above and below (covered-area.ts).
  */
-export function fitPadding(mapWidth: number, panelRight: number | undefined): FitPadding {
-  if (panelRight === undefined || panelRight <= 0) return FIT_PADDING;
+export function fitPadding(
+  mapWidth: number,
+  panelRight: number | undefined,
+  covered: { top: number; bottom: number } = { top: 0, bottom: 0 },
+): FitPadding {
+  const plain =
+    covered.top === 0 && covered.bottom === 0
+      ? FIT_PADDING
+      : {
+          top: FIT_PADDING + covered.top,
+          bottom: FIT_PADDING + covered.bottom,
+          left: FIT_PADDING,
+          right: FIT_PADDING,
+        };
+  if (panelRight === undefined || panelRight <= 0) return plain;
 
   const left = Math.max(FIT_PADDING, panelRight + PANEL_GAP);
-  if (mapWidth - left - FIT_PADDING < MIN_FIT_WIDTH) return FIT_PADDING;
+  if (mapWidth - left - FIT_PADDING < MIN_FIT_WIDTH) return plain;
 
-  return { top: FIT_PADDING, bottom: FIT_PADDING, left, right: FIT_PADDING };
+  return {
+    top: FIT_PADDING + covered.top,
+    bottom: FIT_PADDING + covered.bottom,
+    left,
+    right: FIT_PADDING,
+  };
 }

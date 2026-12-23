@@ -14,6 +14,7 @@ import {
 import { requireElement, escapeHtml } from './shared/dom';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { readToolBody } from './host/tool-result';
+import { currentCoveredArea } from './host/covered-area';
 import { resolveMapMeta } from './host/map-meta';
 import { restoreCoords } from './host/restore-coords';
 import {
@@ -1137,10 +1138,11 @@ function applyFilterState(hasFilters: boolean): void {
  */
 function panelAwarePadding(): FitPadding {
   const mapRect = requireElement('map').getBoundingClientRect();
-  if (!listOpen) return fitPadding(mapRect.width, undefined);
+  const covered = currentCoveredArea();
+  if (!listOpen) return fitPadding(mapRect.width, undefined, covered);
 
   const panelRect = requireElement('panel').getBoundingClientRect();
-  return fitPadding(mapRect.width, panelRect.right - mapRect.left);
+  return fitPadding(mapRect.width, panelRect.right - mapRect.left, covered);
 }
 
 /**
