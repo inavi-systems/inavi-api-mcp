@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const host = vi.hoisted(() => ({
   context: {} as Record<string, unknown>,
+  requestDisplayMode: vi.fn((params: { mode: string }) => Promise.resolve({ mode: params.mode })),
   sendSizeChanged: vi.fn((_size: { width: number; height: number }) => Promise.resolve()),
 }));
 
 vi.mock('../../ui/src/host/app-instance', () => ({
   app: {
     getHostContext: () => host.context,
-    requestDisplayMode: ({ mode }: { mode: string }) => Promise.resolve({ mode }),
+    requestDisplayMode: host.requestDisplayMode,
     sendSizeChanged: host.sendSizeChanged,
   },
 }));
@@ -99,6 +100,91 @@ describe('startSizeReports', () => {
 
     hostMode('inline');
     expect(heights()).toEqual([420, 420]);
+  });
+
+  describe('while our own request is open', () => {
+    let resolve: (result: { mode: string }) => void;
+    let reject: (reason: Error) => void;
+
+    beforeEach(() => {
+      host.requestDisplayMode.mockImplementationOnce(
+        () =>
+          new Promise((onResolve, onReject) => {
+            resolve = onResolve;
+            reject = onReject;
+          }),
+      );
+    });
+
+    it('does not take the fullscreen height for the inline one, however late the answer', async () => {
+      const entering = toggleFullscreen();
+      resizeFrame(812);
+      vi.advanceTimersByTime(5000);
+      resolve({ mode: 'fullscreen' });
+      await entering;
+      expect(heights()).toEqual([420]);
+
+      hostMode('inline');
+      expect(heights()).toEqual([420, 420]);
+    });
+
+    it('resumes when the host refuses', async () => {
+      const entering = toggleFullscreen();
+      resizeFrame(600);
+      vi.advanceTimersByTime(3000);
+      expect(heights()).toEqual([420]);
+
+      resolve({ mode: 'inline' });
+      await entering;
+      vi.advanceTimersByTime(2000);
+      expect(heights()).toEqual([420, 600]);
+    });
+
+    it('resumes when the request fails', async () => {
+      const entering = toggleFullscreen();
+      resizeFrame(600);
+      vi.advanceTimersByTime(3000);
+
+      reject(new Error('timeout'));
+      await expect(entering).rejects.toThrow('timeout');
+      vi.advanceTimersByTime(2000);
+      expect(heights()).toEqual([420, 600]);
+    });
+
+    it('resumes when the host reports the mode but never answers', () => {
+      void toggleFullscreen();
+      resizeFrame(812);
+      hostMode('fullscreen');
+      hostMode('inline');
+      resizeFrame(600);
+      vi.advanceTimersByTime(2000);
+      expect(heights()).toEqual([420, 420, 600]);
+    });
+
+    it('keeps waiting when the host reports the old mode meanwhile', async () => {
+      const entering = toggleFullscreen();
+      resizeFrame(812);
+      hostMode('inline');
+      vi.advanceTimersByTime(3000);
+      expect(heights()).toEqual([420]);
+
+      resolve({ mode: 'fullscreen' });
+      await entering;
+    });
+
+    it('restores the inline height once an exit is confirmed late', async () => {
+      hostMode('fullscreen');
+      resizeFrame(812);
+      const leaving = toggleFullscreen();
+      resizeFrame(420);
+      vi.advanceTimersByTime(3000);
+      expect(heights()).toEqual([420]);
+
+      resolve({ mode: 'inline' });
+      await leaving;
+      vi.advanceTimersByTime(3000);
+      expect(heights()).toEqual([420, 420]);
+    });
   });
 
   it('asks once more when the frame is still screen-tall after the return', () => {

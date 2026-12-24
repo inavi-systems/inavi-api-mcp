@@ -1,5 +1,5 @@
 import { app } from './app-instance';
-import { currentDisplayMode, onDisplayModeSettled } from './display-mode';
+import { currentDisplayMode, isModeChanging, onDisplayModeSettled } from './display-mode';
 
 /**
  * Tells the host how tall the template wants its inline frame to be.
@@ -12,7 +12,8 @@ import { currentDisplayMode, onDisplayModeSettled } from './display-mode';
  * So there are two rules:
  * - Outside inline mode nothing is reported.
  * - A height that only fills the frame is an echo, not a wish. It is kept once it has settled:
- *   the frame can already have its fullscreen size before the host reports the mode.
+ *   the frame can already have its fullscreen size before the host reports the mode. While our
+ *   own request is open, it waits for the answer however long that takes.
  */
 
 /** `min-height` of `.layout` (styles.css). Used when inline was never seen. */
@@ -44,6 +45,10 @@ export function startSizeReports(): () => void {
   };
 
   const settle = (): void => {
+    if (isModeChanging()) {
+      settleLater();
+      return;
+    }
     if (currentDisplayMode() !== 'inline' || !fillsFrame(contentHeight())) return;
 
     const height = window.innerHeight;

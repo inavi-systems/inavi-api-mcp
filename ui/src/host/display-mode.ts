@@ -38,6 +38,7 @@ export function currentDisplayMode(): DisplayMode {
 /** The host reported the display mode through its context. That is now the truth. */
 export function noteHostDisplayMode(mode: DisplayMode | undefined): void {
   if (mode === undefined) return;
+  if (mode === openRequest?.mode) openRequest = undefined;
   grantedMode = undefined;
   announceMode();
 }
@@ -61,6 +62,17 @@ function announceMode(): void {
   });
 }
 
+/**
+ * Our request the host has not settled yet, by a response or by reporting that mode. A host that
+ * never answers does not leave it open for good: the library rejects a request after a minute.
+ */
+let openRequest: { mode: DisplayMode } | undefined;
+
+/** While true, the frame may already have the size of a mode that is not known yet. */
+export function isModeChanging(): boolean {
+  return openRequest !== undefined;
+}
+
 /** True only when the host allows fullscreen. */
 export function canToggleFullscreen(): boolean {
   return context().availableDisplayModes?.includes('fullscreen') ?? false;
@@ -78,9 +90,15 @@ export function fullscreenButtonLabel(): string {
  */
 export async function toggleFullscreen(): Promise<void> {
   const next: DisplayMode = currentDisplayMode() === 'fullscreen' ? 'inline' : 'fullscreen';
-  // The host may not grant the requested mode as-is. Treat the returned value as the truth.
-  const result = await app.requestDisplayMode({ mode: next });
-  grantedMode = result.mode;
+  const request = { mode: next };
+  openRequest = request;
+  try {
+    // The host may not grant the requested mode as-is. Treat the returned value as the truth.
+    const result = await app.requestDisplayMode(request);
+    grantedMode = result.mode;
+  } finally {
+    if (openRequest === request) openRequest = undefined;
+  }
   announceMode();
   notifyResize();
 }
