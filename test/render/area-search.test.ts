@@ -383,6 +383,24 @@ describe('redrawing or paging a re-searched view', () => {
     });
   });
 
+  it('goes to the new places when a category took the map back to the old ones', async () => {
+    const there = { lng: 127.2, lat: 37.4, zoom: 14.2 };
+    const overThere: LngLatLike = [127.201, 37.401];
+    let deliver: (value: unknown) => void = () => undefined;
+    host.callServerTool.mockImplementation(() => new Promise((resolve) => (deliver = resolve)));
+    await searchAgainAt(there);
+    await pickCategory('카페');
+    expect(moves()).toEqual([[AROUND_HERE[0], { duration: 300 }]]);
+    current().camera = HERE;
+    current().fake.moveMap(boundsOf(HERE));
+
+    deliver(answer(found([overThere])));
+    await settled();
+    expect(current().created.zoom).toBe(there.zoom);
+    expect(moves()).toEqual([[overThere, { duration: 300 }]]);
+    expect(shown()).toBe(true);
+  });
+
   it('goes to the nearest place of a category when none is in view', async () => {
     drag({ lng: 127.2, lat: 37.4, zoom: 16 });
     await pickCategory('카페');

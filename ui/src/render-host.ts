@@ -986,7 +986,7 @@ async function runAreaSearch(
       ...cameraOf(now),
       research: leftArea(bounds, now) ? { base: bounds, shown: true } : undefined,
     };
-    await renderResult(payload, {
+    const options: RenderOptions = {
       area: {
         kind: 'polygon',
         path: rectanglePath(bounds.west, bounds.north, bounds.east, bounds.south),
@@ -998,7 +998,9 @@ async function runAreaSearch(
       kind: 'search',
       // This is also a `search_places` result. It must allow changing the area again afterwards.
       searchTool: 'search_places',
-    });
+    };
+    // While waiting, a page or category of the old result can have moved the map back to it.
+    await renderResult(payload, options, true);
     void tellModel(`"${query}"로 ${label}을(를) 했다`, payload);
   } catch (error) {
     // No results (100) also lands here. Keep the previous results and notify only in the strip.
