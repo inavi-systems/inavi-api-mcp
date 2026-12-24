@@ -144,6 +144,8 @@ let activeRoutePicker: RoutePicker | undefined;
 let researchButton: ResearchButton | undefined;
 /** The map on screen, if it shows the places of a view re-search in its kept view. */
 let keptMap: InaviMap | undefined;
+/** The last row tap under a kept view: where the map was before it, and where it went. */
+let rowTap: { from: KeptView; to: Camera; landed: boolean } | undefined;
 let pickListenerAttached = false;
 
 type Renderer = (inavi: InaviNamespace, map: InaviMap, payload: ToolPayload) => RenderResult;
@@ -233,9 +235,12 @@ interface RenderOptions {
   view?: KeptView;
 }
 
-interface KeptView {
+interface Camera {
   center: LngLatLike;
   zoom: number;
+}
+
+interface KeptView extends Camera {
   /** Where the re-search button stood. Omit to start from this view. */
   research?: ResearchState;
 }
@@ -425,7 +430,10 @@ async function renderResult(
       focusOnMap: (position) => {
         // Centering alone cannot single out a pin (focusZoom in marker-link.ts).
         const zoom = focusZoom(map.getZoom());
-        map.flyTo(clearOfPanel(map, position, zoom), { zoom, duration: 450 });
+        const center = clearOfPanel(map, position, zoom);
+        const from = latestView(true);
+        map.flyTo(center, { zoom, duration: 450 });
+        if (map === keptMap && from) noteRowTap(map, from, { center, zoom });
       },
       revealList: openList,
       foldList: closeList,
@@ -440,6 +448,7 @@ async function renderResult(
       map.fitCoordinates(fit, { duration: FIT_DURATION, padding: panelAwarePadding() });
     }
     keptMap = view && fit.length === 0 ? map : undefined;
+    if (reveal || !keptMap) rowTap = undefined;
     if (keptMap && reveal) revealNearest(keptMap, result.coordinates);
     clearStatus();
     setMapHint();
@@ -480,22 +489,54 @@ function rerenderCurrent(): void {
 
 function redraw(reveal: boolean): void {
   if (!lastRender) return;
-  void renderResult(lastRender.payload, { ...lastRender.options, view: latestView() }, reveal);
+  const view = latestView(reveal);
+  // The same pins again: stay, and a later page can still go back from here.
+  if (!reveal && rowTap && keptMap) {
+    rowTap = isAtRowTap(keptMap) ? { ...rowTap, to: cameraOf(keptMap), landed: true } : undefined;
+  }
+  void renderResult(lastRender.payload, { ...lastRender.options, view }, reveal);
 }
 
 /**
  * The kept view as the user has it now. While addresses are shown the map is elsewhere, so it is
  * the view the places were last seen in.
+ *
+ * @param leaveRow Other pins are coming. The close-up a row tap made shows none of them, so go
+ *   back to the view before it, unless the user has moved the map since.
  */
-function latestView(): KeptView | undefined {
+function latestView(leaveRow = false): KeptView | undefined {
   const view = lastRender?.options.view;
   if (!view || !keptMap) return view;
+  if (leaveRow && rowTap && isAtRowTap(keptMap)) return rowTap.from;
   return { ...cameraOf(keptMap), research: researchButton?.state() };
 }
 
-function cameraOf(map: InaviMap): Pick<KeptView, 'center' | 'zoom'> {
+function cameraOf(map: InaviMap): Camera {
   const { lng, lat } = map.getCenter();
   return { center: [lng, lat], zoom: map.getZoom() };
+}
+
+function noteRowTap(map: InaviMap, from: KeptView, to: Camera): void {
+  const tap = { from, to, landed: false };
+  rowTap = tap;
+  const land = (): void => {
+    tap.landed = true;
+    map.off('moveend', land);
+  };
+  map.on('moveend', land);
+}
+
+/** Still on the way to the tapped row, or exactly where that ended. */
+function isAtRowTap(map: InaviMap): boolean {
+  if (!rowTap) return false;
+  if (!rowTap.landed) return true;
+  const { center, zoom } = cameraOf(map);
+  const { to } = rowTap;
+  return (
+    Math.abs(zoom - to.zoom) < 1e-3 &&
+    Math.abs(center[0] - to.center[0]) < 1e-6 &&
+    Math.abs(center[1] - to.center[1]) < 1e-6
+  );
 }
 
 /**
@@ -1130,7 +1171,7 @@ async function rerunSearch(
       // carry over.
       drawArea: lastRender?.options.drawArea,
       // The same goes for the view, unless a result from elsewhere came in while waiting.
-      view: inView ? latestView() : undefined,
+      view: inView ? latestView(true) : undefined,
       // A result from the same tool. It must allow paging again afterwards.
       searchTool: tool,
     };

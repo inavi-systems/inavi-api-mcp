@@ -321,6 +321,93 @@ describe('redrawing or paging a re-searched view', () => {
     expect(moves()).toEqual([[AROUND_HERE[1], { duration: 300 }]]);
   });
 
+  describe('after a row was tapped', () => {
+    const CLOSE_UP: Camera = { lng: 127.1115, lat: 37.3955, zoom: 17 };
+
+    /** The map flies to the row and, unless told otherwise, gets there. */
+    async function tapRow(row: number, arrives: Camera | false = CLOSE_UP): Promise<void> {
+      await press(`.result-item:nth-child(${row})`);
+      expect(moves().at(-1)?.[1]).toMatchObject({ zoom: 17 });
+      if (!arrives) return;
+      current().camera = arrives;
+      current().fake.moveMap(boundsOf(arrives));
+    }
+
+    it('goes back to the view before the tap for other pins', async () => {
+      for (const change of [() => press(NEXT), () => pickCategory('음식점')]) {
+        await tapRow(1);
+        await change();
+        expectKept(HERE);
+        expect(shown()).toBe(false);
+      }
+    });
+
+    it('goes back to the view before the first of several taps', async () => {
+      await tapRow(1);
+      await tapRow(2, { lng: 127.1125, lat: 37.3965, zoom: 17 });
+      await press(NEXT);
+      expectKept(HERE);
+    });
+
+    it('goes back when the change comes while the map is still moving', async () => {
+      await tapRow(1, false);
+      current().camera = { ...HERE, zoom: 15.7 };
+      await tapRow(2, false);
+      current().camera = { ...HERE, zoom: 16.1 };
+      await press(NEXT);
+      expectKept(HERE);
+    });
+
+    it('keeps the view of a user who has moved since', async () => {
+      await tapRow(1);
+      const nearby = { ...CLOSE_UP, lat: CLOSE_UP.lat + 0.0002 };
+      drag(nearby);
+      await press(NEXT);
+      expectKept(nearby);
+    });
+
+    it('stays for a new theme, and still goes back after it', async () => {
+      await tapRow(1);
+      await changeTheme('dark');
+      expectKept(CLOSE_UP);
+      await press(NEXT);
+      expectKept(HERE);
+    });
+
+    it('goes to the nearest place if the view before shows none either', async () => {
+      await tapRow(1);
+      answerWith(found([FAR_AWAY]));
+      await press(NEXT);
+      expectCamera(current().created, HERE);
+      expect(moves()).toEqual([[FAR_AWAY, { duration: 300 }]]);
+    });
+  });
+
+  it('goes to the nearest place of a category when none is in view', async () => {
+    drag({ lng: 127.2, lat: 37.4, zoom: 16 });
+    await pickCategory('카페');
+    expect(moves()).toEqual([[AROUND_HERE[0], { duration: 300 }]]);
+  });
+
+  it('goes to the nearest place on switching back from addresses to a view without one', async () => {
+    const away = { lng: 127.2, lat: 37.4, zoom: 16 };
+    drag(away);
+    await pickView('주소');
+    await pickView('장소');
+    expectCamera(current().created, away);
+    expect(moves()).toEqual([[AROUND_HERE[1], { duration: 300 }]]);
+  });
+
+  it('stays where the user went while waiting for a page', async () => {
+    let deliver: (value: unknown) => void = () => undefined;
+    host.callServerTool.mockImplementation(() => new Promise((resolve) => (deliver = resolve)));
+    await press(NEXT);
+    drag(THERE);
+    deliver(answer(found(AROUND_HERE)));
+    await settled();
+    expectKept(THERE);
+  });
+
   it('does not move for a new theme, even with no place in view', async () => {
     const away = { lng: 127.2, lat: 37.4, zoom: 16 };
     drag(away);
