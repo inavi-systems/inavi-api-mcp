@@ -84,6 +84,11 @@ const NON_MAP_INPUT = '.map-rail, .research-button';
 export interface ResearchButtonOptions {
   /** On click. Searches again in the view area at the time of the click. */
   onClick: () => void;
+  /**
+   * The area the results came from, if the view has already left it. The button then shows from
+   * the start and measures from that area.
+   */
+  leftBehind?: InaviBounds;
 }
 
 export interface ResearchButton {
@@ -121,7 +126,8 @@ export function mountResearchButton(
     button.classList.remove(MOVED_CLASS);
   };
 
-  let base = map.getBounds();
+  let base = options.leftBehind ?? map.getBounds();
+  button.classList.toggle(MOVED_CLASS, options.leftBehind !== undefined);
 
   /** A gesture happened that no `moveend` has used up yet. */
   let pending = false;
@@ -228,7 +234,7 @@ export function mountResearchButton(
 }
 
 /** Whether the view differs from the original. Each of the four edges is compared to its span. */
-function leftArea(base: InaviBounds, map: InaviMap): boolean {
+export function leftArea(base: InaviBounds, map: InaviMap): boolean {
   const now = map.getBounds();
   const width = Math.abs(base.east - base.west) || Number.EPSILON;
   const height = Math.abs(base.north - base.south) || Number.EPSILON;

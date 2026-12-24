@@ -33,7 +33,7 @@ import { renderMatrix } from './render/matrix';
 import type { RenderResult } from './render/result';
 import { mountResultFilters } from './panel/controls';
 import { markActiveMode, mountMapRail, type RailSelect } from './rail/map-rail';
-import { mountResearchButton, type ResearchButton } from './rail/research-button';
+import { leftArea, mountResearchButton, type ResearchButton } from './rail/research-button';
 import {
   focusZoom,
   linkMarkersToList,
@@ -214,6 +214,14 @@ interface RenderOptions {
   places?: WaypointPlaces;
 }
 
+/** A view to keep instead of fitting to the results. */
+interface KeptView {
+  center: LngLatLike;
+  zoom: number;
+  /** The area that was searched, if the user has moved on from it since. */
+  leftBehind?: InaviBounds;
+}
+
 /**
  * A tool result with display turned off. Leaves only a trace without drawing a map.
  *
@@ -268,7 +276,15 @@ export async function handleToolResult(result: CallToolResult): Promise<void> {
   await renderInto(restoreCoords(payload, meta), meta);
 }
 
-async function renderResult(payload: ToolPayload | undefined, options: RenderOptions = {}) {
+/**
+ * @param view Kept for this drawing only, so it is not part of `options`: those are reused when
+ *   the same result is redrawn, which fits as usual.
+ */
+async function renderResult(
+  payload: ToolPayload | undefined,
+  options: RenderOptions = {},
+  view?: KeptView,
+) {
   const kind = options.kind;
 
   if (!payload) {
@@ -306,7 +322,7 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     // Pins register as they are created. Clear first so the last view's pins do not mix in.
     resetMarkerLinks();
 
-    const map = createMap(inavi);
+    const map = createMap(inavi, view);
     // The style must be applied before drawing (see the applyStoredMapStyle comment in
     // map-style.ts).
     applyStoredMapStyle(map);
@@ -361,7 +377,8 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     researchButton?.destroy();
     researchButton = canSearchArea
       ? mountResearchButton(requireElement('map-host'), map, {
-          onClick: () => void runAreaSearch(map.getBounds()),
+          onClick: () => void runAreaSearch(map),
+          leftBehind: view?.leftBehind,
         })
       : undefined;
 
@@ -399,7 +416,7 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     applyFilterState(hasFilters);
 
     // Fit **after** filling the panel. The expanded panel's width must be measured to avoid it.
-    const fit = fitTarget(result.coordinates, area);
+    const fit = view ? [] : fitTarget(result.coordinates, area);
     if (fit.length > 0) {
       map.fitCoordinates(fit, { duration: FIT_DURATION, padding: panelAwarePadding() });
     }
@@ -852,7 +869,7 @@ export function handleToolCancelled(): void {
  * answers from old results.
  */
 async function runAreaSearch(
-  bounds: InaviBounds,
+  map: InaviMap,
   label = '현재 지도에서 재검색',
   override?: SearchArguments,
 ): Promise<void> {
@@ -860,6 +877,7 @@ async function runAreaSearch(
 
   const args = override ?? getSearchArguments();
   const query = args.query;
+  const bounds = map.getBounds();
 
   setBusy(`${label} 중...`);
 
@@ -867,18 +885,30 @@ async function runAreaSearch(
     // **Inherit the original search's conditions and change only the area.** Dropping category,
     // language or sort would return different results for the same place.
     const payload = await searchInBounds(args, bounds);
-    await renderResult(payload, {
-      area: {
-        kind: 'polygon',
-        path: rectanglePath(bounds.west, bounds.north, bounds.east, bounds.south),
+    // **The view stays as it is.** Fitting the area with padding around it zooms out on every
+    // press. Read only now, as the user can go on moving the map while waiting.
+    const { lng, lat } = map.getCenter();
+    const view: KeptView = {
+      center: [lng, lat],
+      zoom: map.getZoom(),
+      leftBehind: leftArea(bounds, map) ? bounds : undefined,
+    };
+    await renderResult(
+      payload,
+      {
+        area: {
+          kind: 'polygon',
+          path: rectanglePath(bounds.west, bounds.north, bounds.east, bounds.south),
+        },
+        // **Not painted.** The area is the current view, so a blue fill would just cover the whole
+        // map. Used only to fit the view when this result is redrawn or paged.
+        drawArea: false,
+        kind: 'search',
+        // This is also a `search_places` result. It must allow changing the area again afterwards.
+        searchTool: 'search_places',
       },
-      // **Not painted.** The area is the current view, so a blue fill would just cover the whole
-      // map. Used only to fit the view.
-      drawArea: false,
-      kind: 'search',
-      // This is also a `search_places` result. It must allow changing the area again afterwards.
-      searchTool: 'search_places',
-    });
+      view,
+    );
     void tellModel(`"${query}"로 ${label}을(를) 했다`, payload);
   } catch (error) {
     // No results (100) also lands here. Keep the previous results and notify only in the strip.
@@ -1205,13 +1235,17 @@ function applyListState(): void {
 }
 
 /** Recreates the map container so overlays from the previous result do not linger. */
-function createMap(inavi: InaviNamespace): InaviMap {
+function createMap(inavi: InaviNamespace, view?: KeptView): InaviMap {
   const host = requireElement('map-host');
   host.innerHTML = '<div id="map"></div>';
 
   forwardTaps(requireElement('map'));
 
-  return new inavi.maps.Map({ center: DEFAULT_CENTER, container: 'map', zoom: DEFAULT_ZOOM });
+  return new inavi.maps.Map({
+    center: view?.center ?? DEFAULT_CENTER,
+    container: 'map',
+    zoom: view?.zoom ?? DEFAULT_ZOOM,
+  });
 }
 
 export function setStatus(message: string, kind: 'loading' | 'error' | 'empty'): void {
