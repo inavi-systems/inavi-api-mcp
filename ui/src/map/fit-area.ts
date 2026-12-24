@@ -1,4 +1,4 @@
-import type { FitPadding, LngLatLike } from './inavi';
+import type { FitPadding, InaviBounds, LngLatLike } from './inavi';
 import type { SearchArea } from '../host/tool-context';
 
 /**
@@ -34,6 +34,22 @@ function circleCorners(center: LngLatLike, radiusKm: number): LngLatLike[] {
     [lng + dLng, lat + dLat],
     [lng - dLng, lat + dLat],
   ];
+}
+
+/** The position nearest to the middle of the view, or `undefined` if any is already inside it. */
+export function nearestOutside(
+  positions: LngLatLike[],
+  { west, south, east, north }: InaviBounds,
+): LngLatLike | undefined {
+  if (positions.some(([x, y]) => x >= west && x <= east && y >= south && y <= north)) {
+    return undefined;
+  }
+
+  const lat = (south + north) / 2;
+  const shrink = Math.cos((lat * Math.PI) / 180);
+  const distance = ([x, y]: LngLatLike): number =>
+    Math.hypot((x - (west + east) / 2) * shrink, y - lat);
+  return [...positions].sort((a, b) => distance(a) - distance(b))[0];
 }
 
 /** Padding around results so pins do not touch the screen edge. */

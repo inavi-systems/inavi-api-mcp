@@ -134,6 +134,31 @@ async function searchAgainAt(camera: Camera): Promise<void> {
 }
 
 const RESEARCH = '.research-button';
+const NEXT = '.pager-button[aria-label="다음 결과"]';
+const PREVIOUS = '.pager-button[aria-label="이전 결과"]';
+
+async function pickCategory(name: string): Promise<void> {
+  const select = document.querySelector<HTMLSelectElement>('#filter-host select');
+  expect(select).not.toBeNull();
+  if (!select) return;
+  select.value = name;
+  select.dispatchEvent(new Event('change'));
+  await settled();
+}
+
+async function pickView(label: string): Promise<void> {
+  const button = [...document.querySelectorAll<HTMLElement>('.view-switch-button')].find(
+    (candidate) => candidate.textContent === label,
+  );
+  expect(button).toBeDefined();
+  button?.click();
+  await settled();
+}
+
+async function changeTheme(theme: 'light' | 'dark'): Promise<void> {
+  setHostTheme(theme);
+  await settled();
+}
 
 function expectCamera(actual: Camera, expected: Camera): void {
   expect(actual.zoom).toBe(expected.zoom);
@@ -229,4 +254,159 @@ describe('searching the current view again', () => {
     expectCamera(current().created, HERE);
     expect(fits()).toEqual([]);
   });
+});
+
+describe('redrawing or paging a re-searched view', () => {
+  const moves = () => vi.mocked(current().fake.map.flyTo).mock.calls;
+
+  /** Drawn at that camera, and neither fitted nor moved afterwards. */
+  function expectKept(camera: Camera): void {
+    expectCamera(current().created, camera);
+    expect(fits()).toEqual([]);
+    expect(moves()).toEqual([]);
+  }
+
+  beforeEach(async () => {
+    answerWith(found(AROUND_HERE, [FAR_AWAY]));
+    await searchAgainAt(HERE);
+  });
+
+  it('keeps the view on every page, category, theme, and back', async () => {
+    const steps = [
+      () => press(NEXT),
+      () => press(PREVIOUS),
+      () => pickCategory('카페'),
+      () => changeTheme('dark'),
+      () => pickCategory(''),
+      () => changeTheme('light'),
+    ];
+    for (const [index, step] of steps.entries()) {
+      await step();
+      expect(maps).toHaveLength(index + 3);
+      expectKept(HERE);
+      expect(shown()).toBe(false);
+    }
+  });
+
+  it('does not add up over repeated rounds of moving, searching and paging', async () => {
+    for (let round = 1; round <= 3; round++) {
+      const camera = { ...HERE, lat: HERE.lat + round * 0.002 };
+      await searchAgainAt(camera);
+      await press(NEXT);
+      expect(current().created.zoom).toBe(HERE.zoom);
+      expectCamera(current().created, camera);
+      expect(fits()).toEqual([]);
+    }
+  });
+
+  it('stays where the user went, and goes on offering the search there', async () => {
+    drag({ ...THERE, zoom: 15 });
+    expect(shown()).toBe(true);
+
+    await press(NEXT);
+    expectKept({ ...THERE, zoom: 15 });
+    expect(shown()).toBe(true);
+
+    drag(HERE);
+    expect(shown()).toBe(false);
+  });
+
+  it('goes to the nearest place when none of the new ones is in view, without zooming', async () => {
+    const away = { lng: 127.2, lat: 37.4, zoom: 16 };
+    drag(away);
+    await press(NEXT);
+
+    expectCamera(current().created, away);
+    expect(fits()).toEqual([]);
+    expect(moves()).toEqual([[AROUND_HERE[1], { duration: 300 }]]);
+  });
+
+  it('does not move for a new theme, even with no place in view', async () => {
+    const away = { lng: 127.2, lat: 37.4, zoom: 16 };
+    drag(away);
+    await changeTheme('dark');
+
+    expectKept(away);
+    expect(shown()).toBe(true);
+  });
+
+  it('fits the addresses, and comes back to the view the places were in', async () => {
+    drag(THERE);
+    await pickView('주소');
+    expect(fits()).toEqual([[FAR_AWAY]]);
+
+    current().camera = { lng: FAR_AWAY[0], lat: FAR_AWAY[1], zoom: 17 };
+    await changeTheme('dark');
+    expect(fits()).toEqual([[FAR_AWAY]]);
+
+    await pickView('장소');
+    expectKept(THERE);
+  });
+
+  it('comes back to the searched view when the addresses came first', async () => {
+    answerWith(found([], [FAR_AWAY]));
+    await searchAgainAt(THERE);
+    expect(fits()).toEqual([[FAR_AWAY]]);
+
+    answerWith(found(AROUND_HERE));
+    await press('[data-rail="panel"]');
+    const select = document.querySelector<HTMLSelectElement>('.map-rail select');
+    expect(select).not.toBeNull();
+    if (select) select.value = 'en';
+    select?.dispatchEvent(new Event('change', { bubbles: true }));
+    await settled();
+    expectKept(THERE);
+  });
+
+  it('follows the redrawn map when the theme changes while searching', async () => {
+    let deliver: (value: unknown) => void = () => undefined;
+    host.callServerTool.mockImplementation(() => new Promise((resolve) => (deliver = resolve)));
+    await searchAgainAt(THERE);
+    await changeTheme('dark');
+    const further = { ...THERE, lat: THERE.lat + 0.001 };
+    drag(further);
+    deliver(answer(found(AROUND_HERE)));
+    await settled();
+
+    expectKept(further);
+  });
+
+  it('keeps the view after a failed page, and after a failed search', async () => {
+    host.callServerTool.mockImplementation(() => Promise.resolve({ isError: true, content: [] }));
+    await press(NEXT);
+    expect(maps).toHaveLength(2);
+    await searchAgainAt(THERE);
+    await changeTheme('dark');
+
+    expectKept(THERE);
+    // The failed area is still unsearched, so the slightest move offers it again.
+    drag(THERE);
+    expect(shown()).toBe(true);
+  });
+
+  it('fits again once a new result arrives, even while a page is on its way', async () => {
+    let deliver: (value: unknown) => void = () => undefined;
+    host.callServerTool.mockImplementation(() => new Promise((resolve) => (deliver = resolve)));
+    await press(NEXT);
+    setLastToolArguments({ query: '제주', reqcount: 1 });
+    await renderInto(found([FAR_AWAY]), meta('search'));
+    expect(fits()).toEqual([[FAR_AWAY]]);
+    await changeTheme('dark');
+    expect(fits()).toEqual([[FAR_AWAY]]);
+
+    deliver(answer(found(AROUND_HERE)));
+    await settled();
+    expect(fits()).toHaveLength(1);
+  });
+});
+
+it('still fits pages and redraws of a result the user did not search again', async () => {
+  drag(HERE);
+  await changeTheme('dark');
+  expect(fits()).toHaveLength(1);
+  await press(NEXT);
+  expect(fits()).toHaveLength(1);
+  await pickCategory('카페');
+  expect(fits()).toHaveLength(1);
+  expect(shown()).toBe(false);
 });

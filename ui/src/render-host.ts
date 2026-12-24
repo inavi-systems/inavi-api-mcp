@@ -1,4 +1,4 @@
-import type { FitPadding, InaviBounds, InaviMap, InaviNamespace, LngLatLike } from './map/inavi';
+import type { FitPadding, InaviMap, InaviNamespace, LngLatLike } from './map/inavi';
 import { loadInaviSdk } from './map/inavi-loader';
 import {
   detectKind,
@@ -33,7 +33,12 @@ import { renderMatrix } from './render/matrix';
 import type { RenderResult } from './render/result';
 import { mountResultFilters } from './panel/controls';
 import { markActiveMode, mountMapRail, type RailSelect } from './rail/map-rail';
-import { leftArea, mountResearchButton, type ResearchButton } from './rail/research-button';
+import {
+  leftArea,
+  mountResearchButton,
+  type ResearchButton,
+  type ResearchState,
+} from './rail/research-button';
 import {
   focusZoom,
   linkMarkersToList,
@@ -45,7 +50,13 @@ import { onEffectiveThemeChange } from './map/theme';
 import { forwardTaps } from './map/touch';
 import { icon } from './shared/icons';
 import { drawSearchArea } from './map/overlays';
-import { centerAbove, fitPadding, fitPaddingBelow, fitTarget } from './map/fit-area';
+import {
+  centerAbove,
+  fitPadding,
+  fitPaddingBelow,
+  fitTarget,
+  nearestOutside,
+} from './map/fit-area';
 import {
   getRequestedVias,
   getSearchArguments,
@@ -131,6 +142,8 @@ let activeRoutePicker: RoutePicker | undefined;
  * recreated.
  */
 let researchButton: ResearchButton | undefined;
+/** The map on screen, if it shows the places of a view re-search in its kept view. */
+let keptMap: InaviMap | undefined;
 let pickListenerAttached = false;
 
 type Renderer = (inavi: InaviNamespace, map: InaviMap, payload: ToolPayload) => RenderResult;
@@ -212,14 +225,19 @@ interface RenderOptions {
    * the tool input.
    */
   places?: WaypointPlaces;
+  /**
+   * View to keep instead of fitting to the places. Present only when the user searched the view
+   * again, and inherited by its pages and redraws (`latestView`): the area is the view itself, so
+   * fitting it with padding would zoom out.
+   */
+  view?: KeptView;
 }
 
-/** A view to keep instead of fitting to the results. */
 interface KeptView {
   center: LngLatLike;
   zoom: number;
-  /** The area that was searched, if the user has moved on from it since. */
-  leftBehind?: InaviBounds;
+  /** Where the re-search button stood. Omit to start from this view. */
+  research?: ResearchState;
 }
 
 /**
@@ -277,13 +295,12 @@ export async function handleToolResult(result: CallToolResult): Promise<void> {
 }
 
 /**
- * @param view Kept for this drawing only, so it is not part of `options`: those are reused when
- *   the same result is redrawn, which fits as usual.
+ * @param reveal The pins changed under a kept view, so make sure at least one is in it.
  */
 async function renderResult(
   payload: ToolPayload | undefined,
   options: RenderOptions = {},
-  view?: KeptView,
+  reveal = false,
 ) {
   const kind = options.kind;
 
@@ -322,6 +339,7 @@ async function renderResult(
     // Pins register as they are created. Clear first so the last view's pins do not mix in.
     resetMarkerLinks();
 
+    const { view } = options;
     const map = createMap(inavi, view);
     // The style must be applied before drawing (see the applyStoredMapStyle comment in
     // map-style.ts).
@@ -378,7 +396,7 @@ async function renderResult(
     researchButton = canSearchArea
       ? mountResearchButton(requireElement('map-host'), map, {
           onClick: () => void runAreaSearch(map),
-          leftBehind: view?.leftBehind,
+          from: areaApplies ? view?.research : undefined,
         })
       : undefined;
 
@@ -421,6 +439,8 @@ async function renderResult(
     if (fit.length > 0) {
       map.fitCoordinates(fit, { duration: FIT_DURATION, padding: panelAwarePadding() });
     }
+    keptMap = view && fit.length === 0 ? map : undefined;
+    if (keptMap && reveal) revealNearest(keptMap, result.coordinates);
     clearStatus();
     setMapHint();
   } catch (error) {
@@ -455,7 +475,37 @@ function reportProblem(message: string): void {
  * style first and then redrawing on top is the only safe order.
  */
 function rerenderCurrent(): void {
-  if (lastRender) void renderResult(lastRender.payload, lastRender.options);
+  redraw(false);
+}
+
+function redraw(reveal: boolean): void {
+  if (!lastRender) return;
+  void renderResult(lastRender.payload, { ...lastRender.options, view: latestView() }, reveal);
+}
+
+/**
+ * The kept view as the user has it now. While addresses are shown the map is elsewhere, so it is
+ * the view the places were last seen in.
+ */
+function latestView(): KeptView | undefined {
+  const view = lastRender?.options.view;
+  if (!view || !keptMap) return view;
+  return { ...cameraOf(keptMap), research: researchButton?.state() };
+}
+
+function cameraOf(map: InaviMap): Pick<KeptView, 'center' | 'zoom'> {
+  const { lng, lat } = map.getCenter();
+  return { center: [lng, lat], zoom: map.getZoom() };
+}
+
+/**
+ * Other pins under a kept view can all lie outside it once the user has moved on. Then go to the
+ * nearest one, without zooming.
+ */
+function revealNearest(map: InaviMap, positions: LngLatLike[]): void {
+  const nearest = nearestOutside(positions, map.getBounds());
+  if (!nearest) return;
+  map.flyTo(clearOfPanel(map, nearest, map.getZoom()), { duration: FIT_DURATION });
 }
 
 /**
@@ -475,7 +525,7 @@ onEffectiveThemeChange(rerenderCurrent);
  */
 function applyCategoryFilter(category: string): void {
   categoryFilter = category;
-  rerenderCurrent();
+  redraw(true);
 
   const shown = filterPoiByCategory(lastRender?.payload, category);
   void tellModel(
@@ -489,7 +539,7 @@ function applyCategoryFilter(category: string): void {
  */
 function applySearchView(view: SearchView): void {
   searchView = view;
-  rerenderCurrent();
+  redraw(true);
 }
 
 /**
@@ -832,6 +882,7 @@ export function teardownView(): void {
 
   document.body.classList.remove('has-result');
   lastRender = undefined;
+  keptMap = undefined;
   filteredPayload = undefined;
   categoryFilter = ALL_CATEGORIES;
 }
@@ -879,6 +930,7 @@ async function runAreaSearch(
   const args = override ?? getSearchArguments();
   const query = args.query;
   const bounds = map.getBounds();
+  const kept = map === keptMap;
 
   setBusy(`${label} 중...`);
 
@@ -887,29 +939,25 @@ async function runAreaSearch(
     // language or sort would return different results for the same place.
     const payload = await searchInBounds(args, bounds);
     // **The view stays as it is.** Fitting the area with padding around it zooms out on every
-    // press. Read only now, as the user can go on moving the map while waiting.
-    const { lng, lat } = map.getCenter();
+    // press. Read only now, as the user can go on moving the map while waiting, or redraw it.
+    const now = kept && keptMap ? keptMap : map;
     const view: KeptView = {
-      center: [lng, lat],
-      zoom: map.getZoom(),
-      leftBehind: leftArea(bounds, map) ? bounds : undefined,
+      ...cameraOf(now),
+      research: leftArea(bounds, now) ? { base: bounds, shown: true } : undefined,
     };
-    await renderResult(
-      payload,
-      {
-        area: {
-          kind: 'polygon',
-          path: rectanglePath(bounds.west, bounds.north, bounds.east, bounds.south),
-        },
-        // **Not painted.** The area is the current view, so a blue fill would just cover the whole
-        // map. Used only to fit the view when this result is redrawn or paged.
-        drawArea: false,
-        kind: 'search',
-        // This is also a `search_places` result. It must allow changing the area again afterwards.
-        searchTool: 'search_places',
+    await renderResult(payload, {
+      area: {
+        kind: 'polygon',
+        path: rectanglePath(bounds.west, bounds.north, bounds.east, bounds.south),
       },
+      // **Not painted.** The area is the current view, so a blue fill would just cover the whole
+      // map.
+      drawArea: false,
       view,
-    );
+      kind: 'search',
+      // This is also a `search_places` result. It must allow changing the area again afterwards.
+      searchTool: 'search_places',
+    });
     void tellModel(`"${query}"로 ${label}을(를) 했다`, payload);
   } catch (error) {
     // No results (100) also lands here. Keep the previous results and notify only in the strip.
@@ -1069,10 +1117,11 @@ async function rerunSearch(
   tool: SearchTool = 'search_places',
 ): Promise<void> {
   setBusy(`${label} 적용 중...`);
+  const inView = lastRender?.options.view !== undefined;
 
   try {
     const payload = await runSearch(next, tool);
-    await renderResult(payload, {
+    const options: RenderOptions = {
       // Geocoding has its own renderer. Pick the renderer from the tool.
       kind: tool === 'geocode_address' ? 'geocode' : 'search',
       area: toSearchArea(getSearchArguments()),
@@ -1080,9 +1129,12 @@ async function rerunSearch(
       // the view and unpainted, yet paging revived the blue fill. Only conditions
       // carry over.
       drawArea: lastRender?.options.drawArea,
+      // The same goes for the view, unless a result from elsewhere came in while waiting.
+      view: inView ? latestView() : undefined,
       // A result from the same tool. It must allow paging again afterwards.
       searchTool: tool,
-    });
+    };
+    await renderResult(payload, options, true);
     void tellModel(`${label}으로 검색을 다시 했다`, payload);
   } catch (error) {
     reportProblem(displayText(error));

@@ -84,14 +84,18 @@ const NON_MAP_INPUT = '.map-rail, .research-button';
 export interface ResearchButtonOptions {
   /** On click. Searches again in the view area at the time of the click. */
   onClick: () => void;
-  /**
-   * The area the results came from, if the view has already left it. The button then shows from
-   * the start and measures from that area.
-   */
-  leftBehind?: InaviBounds;
+  /** Continues from there, when the map is recreated without losing the user's place. */
+  from?: ResearchState;
+}
+
+export interface ResearchState {
+  /** The view the results belong to. Moves are measured from it. */
+  base: InaviBounds;
+  shown: boolean;
 }
 
 export interface ResearchButton {
+  state(): ResearchState;
   /** Called before redrawing the map. Detaches handlers and removes the button. */
   destroy(): void;
 }
@@ -126,8 +130,8 @@ export function mountResearchButton(
     button.classList.remove(MOVED_CLASS);
   };
 
-  let base = options.leftBehind ?? map.getBounds();
-  button.classList.toggle(MOVED_CLASS, options.leftBehind !== undefined);
+  let base = options.from?.base ?? map.getBounds();
+  button.classList.toggle(MOVED_CLASS, options.from?.shown ?? false);
 
   /** A gesture happened that no `moveend` has used up yet. */
   let pending = false;
@@ -212,6 +216,7 @@ export function mountResearchButton(
   map.on('moveend', settle);
 
   return {
+    state: () => ({ base, shown: button.classList.contains(MOVED_CLASS) }),
     destroy(): void {
       map.off('moveend', settle);
       GESTURE_EVENTS.forEach((type) => {
