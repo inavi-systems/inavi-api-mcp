@@ -22,6 +22,12 @@ const DEFAULT_INLINE_HEIGHT = 420;
 /** How long a frame must keep its height before it counts as the inline height. */
 const SETTLE_MS = 1000;
 
+/**
+ * A frame this close to the reported height is the host's answer to that report, off by rounding
+ * or a border. Reporting it back would get an answer off by the same amount again, without end.
+ */
+const ANSWER_SLACK = 4;
+
 /** @returns Stops watching. */
 export function startSizeReports(): () => void {
   let inlineHeight: number | undefined;
@@ -58,8 +64,9 @@ export function startSizeReports(): () => void {
       report(inlineHeight, true);
       return;
     }
-    inlineHeight = height;
-    report(height);
+    const asked = sent?.height ?? height;
+    inlineHeight = Math.abs(height - asked) <= ANSWER_SLACK ? asked : height;
+    report(inlineHeight);
   };
 
   const check = (): void => {

@@ -214,6 +214,54 @@ describe('startSizeReports', () => {
     expect(heights()).toEqual([420]);
   });
 
+  it.each([-4, -2, -1, 1, 2, 4])(
+    'does not chase a host whose frame ends up %ipx off the reported height',
+    (offset) => {
+      // Above the layout's minimum height, so the content follows the frame down as well as up.
+      resizeFrame(600);
+      vi.advanceTimersByTime(2000);
+      for (let i = 0; i < 10; i++) {
+        resizeFrame((heights().at(-1) ?? 0) + offset);
+        vi.advanceTimersByTime(1100);
+      }
+      expect(heights()).toEqual([420, 600]);
+    },
+  );
+
+  it.each([-1, 1])('does not alternate at the minimum height either (%ipx)', (offset) => {
+    for (let i = 0; i < 10; i++) {
+      resizeFrame((heights().at(-1) ?? 0) + offset);
+      vi.advanceTimersByTime(1100);
+    }
+    expect(heights()).toEqual([420]);
+  });
+
+  it('does not alternate in a collapsed view either', () => {
+    content = 40;
+    resizeFrame(40);
+    for (let i = 0; i < 10; i++) {
+      resizeFrame((heights().at(-1) ?? 0) + 1);
+      vi.advanceTimersByTime(1100);
+    }
+    expect(heights()).toEqual([420, 40]);
+  });
+
+  it('still reports a real resize, and small ones once they add up', () => {
+    for (const height of [600, 603, 606, 590]) {
+      resizeFrame(height);
+      vi.advanceTimersByTime(1100);
+    }
+    expect(heights()).toEqual([420, 600, 606, 590]);
+  });
+
+  it('still reports a new width when the height is only slightly off', () => {
+    resizeFrame(419);
+    vi.stubGlobal('innerWidth', 375);
+    resizeFrame(419);
+    vi.advanceTimersByTime(1100);
+    expect(host.sendSizeChanged.mock.calls.at(-1)).toEqual([{ width: 375, height: 420 }]);
+  });
+
   it('shrinks to a collapsed view and grows back', () => {
     content = 40;
     resizeFrame(420);
