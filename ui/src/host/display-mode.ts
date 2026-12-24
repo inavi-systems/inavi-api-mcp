@@ -38,7 +38,7 @@ export function currentDisplayMode(): DisplayMode {
 /** The host reported the display mode through its context. That is now the truth. */
 export function noteHostDisplayMode(mode: DisplayMode | undefined): void {
   if (mode === undefined) return;
-  if (mode === openRequest?.mode) openRequest = undefined;
+  closeRequests(mode);
   grantedMode = undefined;
   announceMode();
 }
@@ -63,14 +63,22 @@ function announceMode(): void {
 }
 
 /**
- * Our request the host has not settled yet, by a response or by reporting that mode. A host that
- * never answers does not leave it open for good: the library rejects a request after a minute.
+ * Our requests the host has not settled yet, by an answer or by reporting that mode. A second tap
+ * before the first answer makes two. A host that never answers does not leave one open for good:
+ * the library rejects a request after a minute.
  */
-let openRequest: { mode: DisplayMode } | undefined;
+const openRequests = new Set<{ mode: DisplayMode }>();
 
 /** While true, the frame may already have the size of a mode that is not known yet. */
 export function isModeChanging(): boolean {
-  return openRequest !== undefined;
+  return openRequests.size > 0;
+}
+
+/** That mode is reached, so answers still to come for it are old news. */
+function closeRequests(mode: DisplayMode): void {
+  openRequests.forEach((request) => {
+    if (request.mode === mode) openRequests.delete(request);
+  });
 }
 
 /** True only when the host allows fullscreen. */
@@ -91,13 +99,17 @@ export function fullscreenButtonLabel(): string {
 export async function toggleFullscreen(): Promise<void> {
   const next: DisplayMode = currentDisplayMode() === 'fullscreen' ? 'inline' : 'fullscreen';
   const request = { mode: next };
-  openRequest = request;
+  openRequests.add(request);
   try {
-    // The host may not grant the requested mode as-is. Treat the returned value as the truth.
     const result = await app.requestDisplayMode(request);
-    grantedMode = result.mode;
+    // The host may not grant the requested mode as-is. Treat the returned value as the truth,
+    // unless that mode was reached before: the user may have left it again since.
+    if (openRequests.has(request)) {
+      grantedMode = result.mode;
+      closeRequests(result.mode);
+    }
   } finally {
-    if (openRequest === request) openRequest = undefined;
+    openRequests.delete(request);
   }
   announceMode();
   notifyResize();
