@@ -182,10 +182,13 @@ describe('search result interaction', () => {
     more?.click();
     expect(detail?.hidden).toBe(false);
     expect(more?.textContent).toBe('접기');
+    // Narrow frames cut name and address to one line until the row is expanded (styles.css).
+    expect(more?.closest('.is-foldable')?.classList.contains('is-expanded')).toBe(true);
 
     more?.click();
     expect(detail?.hidden).toBe(true);
     expect(more?.textContent).toBe('상세');
+    expect(list.querySelector('.is-expanded')).toBeNull();
   });
 
   it('attaches a message to send to the conversation for each result item', () => {

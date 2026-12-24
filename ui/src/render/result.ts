@@ -7,7 +7,9 @@ import type {
 } from '../map/inavi';
 import { escapeHtml } from '../shared/dom';
 import { formatPosition } from '../route-pick/map-picks';
-import { focusFromMap, highlight } from '../panel/marker-link';
+import { foldList, focusFromMap, highlight } from '../panel/marker-link';
+import { bringCardIntoView } from '../map/card-view';
+import { isTouchInput, pinAt, tapOpensCard } from '../map/touch';
 import { infoCardHtml } from './info-card';
 import { clusterOptions, individualMarkerIndex } from './cluster';
 import { arrowSvgDataUri, createPinElement, pinSvgDataUri, PIN_COLORS } from './pin';
@@ -146,6 +148,7 @@ export interface DrawFeatureOptions {
  * Clustered or not, one info window is reused: one per point would stack open windows.
  * When clustered, the clusterer clones icon nodes so listeners on pins never fire; they are
  * received from clusterer events instead (the `focusFromMap` comment in marker-link.ts).
+ * Taps are the exception: see `attachTap`.
  */
 export function drawFeatures(
   inavi: InaviNamespace,
@@ -163,8 +166,10 @@ export function drawFeatures(
   });
 
   const firstNumber = options.firstNumber ?? 1;
+  const byPin = new Map<string | undefined, MapFeature>();
   const markers = features.map((feature, index) => {
     const pin = buildPin(feature, firstNumber + index);
+    byPin.set(pin.dataset.pinIndex, feature);
     if (!options.cluster) attachHover(pin, map, infoWindow, feature);
 
     return new inavi.maps.Marker({
@@ -177,6 +182,42 @@ export function drawFeatures(
   });
 
   if (options.cluster) attachClusterer(inavi, map, markers, features, infoWindow);
+  attachTap(map, infoWindow, byPin);
+}
+
+/**
+ * Touch has no hover, so a tap on a marker opens its info window, and a tap anywhere else on the
+ * map closes it. Clicks with a mouse are left to the other listeners.
+ *
+ * Listens on the map element, not on pins: that covers the clusterer's clones too, which carry the
+ * pin's index along.
+ */
+function attachTap(
+  map: InaviMap,
+  infoWindow: InaviInfoWindow,
+  byPin: Map<string | undefined, MapFeature>,
+): void {
+  const onTap = (event: Event): void => {
+    if (!isTouchInput()) return;
+    // Reading the info window itself must not close it.
+    if (event.target instanceof Element && event.target.closest('.inavi-popup')) return;
+
+    const index = pinAt(event.target)?.dataset.pinIndex;
+    const feature = index === undefined ? undefined : byPin.get(index);
+    if (!feature || !tapOpensCard()) {
+      infoWindow.setMap();
+      if (tapOpensCard()) highlight(undefined, 'map');
+      return;
+    }
+
+    infoWindow.setPosition(feature.position);
+    infoWindow.setContent(featureCardHtml(feature));
+    infoWindow.setMap(map);
+    highlight(Number(index), 'map');
+    bringCardIntoView(map, foldList);
+  };
+  // In the capture phase: the SDK stops clicks on clustered markers from bubbling.
+  document.getElementById('map')?.addEventListener('click', onTap, true);
 }
 
 /** A single pin. Without text, its number goes in. */
@@ -203,11 +244,13 @@ function attachHover(
   feature: MapFeature,
 ): void {
   pin.addEventListener('mouseenter', () => {
+    if (isTouchInput()) return;
     infoWindow.setPosition(feature.position);
     infoWindow.setContent(featureCardHtml(feature));
     infoWindow.setMap(map);
   });
   pin.addEventListener('mouseleave', () => {
+    if (isTouchInput()) return;
     infoWindow.setMap();
   });
 }
@@ -230,10 +273,11 @@ function attachClusterer(
     }
 
     const index = individualMarkerIndex(e.target.id);
-    if (index !== undefined) focusFromMap(index);
+    if (index !== undefined && !tapOpensCard()) focusFromMap(index);
   });
 
   clusterer.on('mouseenter', (e) => {
+    if (isTouchInput()) return;
     const index = individualMarkerIndex(e.target.id);
     const feature = index === undefined ? undefined : features[index];
     if (!feature) return;
@@ -248,6 +292,7 @@ function attachClusterer(
   });
 
   clusterer.on('mouseleave', (e) => {
+    if (isTouchInput()) return;
     if (individualMarkerIndex(e.target.id) !== undefined) {
       infoWindow.setMap();
       highlight(undefined, 'list');
@@ -344,7 +389,7 @@ function featureItem(feature: MapFeature, number: number, marker = true): string
     .join('');
 
   return `
-    <li class="result-item" data-pick-name="${escapeHtml(feature.title)}"
+    <li class="result-item${detail ? ' is-foldable' : ''}" data-pick-name="${escapeHtml(feature.title)}"
         data-pick-lng="${route[0]}" data-pick-lat="${route[1]}"
         data-pin-lng="${feature.position[0]}" data-pin-lat="${feature.position[1]}">
       ${badgeHtml(

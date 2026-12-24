@@ -38,7 +38,47 @@ export function currentDisplayMode(): DisplayMode {
 /** The host reported the display mode through its context. That is now the truth. */
 export function noteHostDisplayMode(mode: DisplayMode | undefined): void {
   if (mode === undefined) return;
+  closeRequests(mode);
   grantedMode = undefined;
+  announceMode();
+}
+
+const modeListeners = new Set<() => void>();
+
+/**
+ * Called when the mode is known from either source: our own request or the host's context. A
+ * mode the user leaves through the host's own button arrives only through the context.
+ *
+ * @returns Stops listening.
+ */
+export function onDisplayModeSettled(listener: () => void): () => void {
+  modeListeners.add(listener);
+  return () => modeListeners.delete(listener);
+}
+
+function announceMode(): void {
+  modeListeners.forEach((listener) => {
+    listener();
+  });
+}
+
+/**
+ * Our requests the host has not settled yet, by an answer or by reporting that mode. A second tap
+ * before the first answer makes two. A host that never answers does not leave one open for good:
+ * the library rejects a request after a minute.
+ */
+const openRequests = new Set<{ mode: DisplayMode }>();
+
+/** While true, the frame may already have the size of a mode that is not known yet. */
+export function isModeChanging(): boolean {
+  return openRequests.size > 0;
+}
+
+/** That mode is reached, so answers still to come for it are old news. */
+function closeRequests(mode: DisplayMode): void {
+  openRequests.forEach((request) => {
+    if (request.mode === mode) openRequests.delete(request);
+  });
 }
 
 /** True only when the host allows fullscreen. */
@@ -58,9 +98,20 @@ export function fullscreenButtonLabel(): string {
  */
 export async function toggleFullscreen(): Promise<void> {
   const next: DisplayMode = currentDisplayMode() === 'fullscreen' ? 'inline' : 'fullscreen';
-  // The host may not grant the requested mode as-is. Treat the returned value as the truth.
-  const result = await app.requestDisplayMode({ mode: next });
-  grantedMode = result.mode;
+  const request = { mode: next };
+  openRequests.add(request);
+  try {
+    const result = await app.requestDisplayMode(request);
+    // The host may not grant the requested mode as-is. Treat the returned value as the truth,
+    // unless that mode was reached before: the user may have left it again since.
+    if (openRequests.has(request)) {
+      grantedMode = result.mode;
+      closeRequests(result.mode);
+    }
+  } finally {
+    openRequests.delete(request);
+  }
+  announceMode();
   notifyResize();
 }
 

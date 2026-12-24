@@ -14,6 +14,7 @@ import {
 import { requireElement, escapeHtml } from './shared/dom';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { readToolBody } from './host/tool-result';
+import { currentCoveredArea } from './host/covered-area';
 import { resolveMapMeta } from './host/map-meta';
 import { restoreCoords } from './host/restore-coords';
 import {
@@ -32,7 +33,12 @@ import { renderMatrix } from './render/matrix';
 import type { RenderResult } from './render/result';
 import { mountResultFilters } from './panel/controls';
 import { markActiveMode, mountMapRail, type RailSelect } from './rail/map-rail';
-import { mountResearchButton, type ResearchButton } from './rail/research-button';
+import {
+  leftArea,
+  mountResearchButton,
+  type ResearchButton,
+  type ResearchState,
+} from './rail/research-button';
 import {
   focusZoom,
   linkMarkersToList,
@@ -41,9 +47,17 @@ import {
 } from './panel/marker-link';
 import { applyStoredMapStyle } from './map/map-style';
 import { onEffectiveThemeChange } from './map/theme';
+import { forwardTaps } from './map/touch';
 import { icon } from './shared/icons';
 import { drawSearchArea } from './map/overlays';
-import { fitPadding, fitTarget } from './map/fit-area';
+import {
+  boundsBetween,
+  centerAbove,
+  fitPadding,
+  fitPaddingBelow,
+  fitTarget,
+  nearestOutside,
+} from './map/fit-area';
 import {
   getRequestedVias,
   getSearchArguments,
@@ -129,6 +143,10 @@ let activeRoutePicker: RoutePicker | undefined;
  * recreated.
  */
 let researchButton: ResearchButton | undefined;
+/** The map on screen, if it shows the places of a view re-search in its kept view. */
+let keptMap: InaviMap | undefined;
+/** The last row tap under a kept view: where the map was before it, and where it went. */
+let rowTap: { from: KeptView; to: Camera; landed: boolean } | undefined;
 let pickListenerAttached = false;
 
 type Renderer = (inavi: InaviNamespace, map: InaviMap, payload: ToolPayload) => RenderResult;
@@ -210,6 +228,22 @@ interface RenderOptions {
    * the tool input.
    */
   places?: WaypointPlaces;
+  /**
+   * View to keep instead of fitting to the places. Present only when the user searched the view
+   * again, and inherited by its pages and redraws (`latestView`): the area is the view itself, so
+   * fitting it with padding would zoom out.
+   */
+  view?: KeptView;
+}
+
+interface Camera {
+  center: LngLatLike;
+  zoom: number;
+}
+
+interface KeptView extends Camera {
+  /** Where the re-search button stood. Omit to start from this view. */
+  research?: ResearchState;
 }
 
 /**
@@ -266,7 +300,14 @@ export async function handleToolResult(result: CallToolResult): Promise<void> {
   await renderInto(restoreCoords(payload, meta), meta);
 }
 
-async function renderResult(payload: ToolPayload | undefined, options: RenderOptions = {}) {
+/**
+ * @param reveal The pins changed under a kept view, so make sure at least one is in it.
+ */
+async function renderResult(
+  payload: ToolPayload | undefined,
+  options: RenderOptions = {},
+  reveal = false,
+) {
   const kind = options.kind;
 
   if (!payload) {
@@ -304,7 +345,8 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     // Pins register as they are created. Clear first so the last view's pins do not mix in.
     resetMarkerLinks();
 
-    const map = createMap(inavi);
+    const { view } = options;
+    const map = createMap(inavi, view);
     // The style must be applied before drawing (see the applyStoredMapStyle comment in
     // map-style.ts).
     applyStoredMapStyle(map);
@@ -359,7 +401,8 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
     researchButton?.destroy();
     researchButton = canSearchArea
       ? mountResearchButton(requireElement('map-host'), map, {
-          onClick: () => void runAreaSearch(map.getBounds()),
+          onClick: () => void runAreaSearch(map),
+          from: areaApplies ? view?.research : undefined,
         })
       : undefined;
 
@@ -387,18 +430,27 @@ async function renderResult(payload: ToolPayload | undefined, options: RenderOpt
       positions: result.coordinates,
       focusOnMap: (position) => {
         // Centering alone cannot single out a pin (focusZoom in marker-link.ts).
-        map.flyTo(position, { zoom: focusZoom(map.getZoom()), duration: 450 });
+        const zoom = focusZoom(map.getZoom());
+        const center = clearOfPanel(map, position, zoom);
+        const from = latestView(true);
+        map.flyTo(center, { zoom, duration: 450 });
+        if (map === keptMap && from) noteRowTap(map, from, { center, zoom });
       },
       revealList: openList,
+      foldList: closeList,
     });
     renderPager(requireElement('pager'), pagerSpec(payload, options, shownView));
     applyFilterState(hasFilters);
 
     // Fit **after** filling the panel. The expanded panel's width must be measured to avoid it.
-    const fit = fitTarget(result.coordinates, area);
+    // A kept view holds the places found in it. Addresses can be anywhere, so go to those.
+    const fit = view && areaApplies ? [] : fitTarget(result.coordinates, area);
     if (fit.length > 0) {
       map.fitCoordinates(fit, { duration: FIT_DURATION, padding: panelAwarePadding() });
     }
+    keptMap = view && fit.length === 0 ? map : undefined;
+    if (reveal || !keptMap) rowTap = undefined;
+    if (keptMap && reveal) revealNearest(keptMap, result.coordinates);
     clearStatus();
     setMapHint();
   } catch (error) {
@@ -433,7 +485,69 @@ function reportProblem(message: string): void {
  * style first and then redrawing on top is the only safe order.
  */
 function rerenderCurrent(): void {
-  if (lastRender) void renderResult(lastRender.payload, lastRender.options);
+  redraw(false);
+}
+
+function redraw(reveal: boolean): void {
+  if (!lastRender) return;
+  const view = latestView(reveal);
+  // The same pins again: stay, and a later page can still go back from here.
+  if (!reveal && rowTap && keptMap) {
+    rowTap = isAtRowTap(keptMap) ? { ...rowTap, to: cameraOf(keptMap), landed: true } : undefined;
+  }
+  void renderResult(lastRender.payload, { ...lastRender.options, view }, reveal);
+}
+
+/**
+ * The kept view as the user has it now. While addresses are shown the map is elsewhere, so it is
+ * the view the places were last seen in.
+ *
+ * @param leaveRow Other pins are coming. The close-up a row tap made shows none of them, so go
+ *   back to the view before it, unless the user has moved the map since.
+ */
+function latestView(leaveRow = false): KeptView | undefined {
+  const view = lastRender?.options.view;
+  if (!view || !keptMap) return view;
+  if (leaveRow && rowTap && isAtRowTap(keptMap)) return rowTap.from;
+  return { ...cameraOf(keptMap), research: researchButton?.state() };
+}
+
+function cameraOf(map: InaviMap): Camera {
+  const { lng, lat } = map.getCenter();
+  return { center: [lng, lat], zoom: map.getZoom() };
+}
+
+function noteRowTap(map: InaviMap, from: KeptView, to: Camera): void {
+  const tap = { from, to, landed: false };
+  rowTap = tap;
+  const land = (): void => {
+    tap.landed = true;
+    map.off('moveend', land);
+  };
+  map.on('moveend', land);
+}
+
+/** Still on the way to the tapped row, or exactly where that ended. */
+function isAtRowTap(map: InaviMap): boolean {
+  if (!rowTap) return false;
+  if (!rowTap.landed) return true;
+  const { center, zoom } = cameraOf(map);
+  const { to } = rowTap;
+  return (
+    Math.abs(zoom - to.zoom) < 1e-3 &&
+    Math.abs(center[0] - to.center[0]) < 1e-6 &&
+    Math.abs(center[1] - to.center[1]) < 1e-6
+  );
+}
+
+/**
+ * Other pins under a kept view can all lie outside it once the user has moved on, or beneath a
+ * list that lies across the map. Then go to the nearest one, without zooming.
+ */
+function revealNearest(map: InaviMap, positions: LngLatLike[]): void {
+  const nearest = nearestOutside(positions, clearBounds(map));
+  if (!nearest) return;
+  map.flyTo(clearOfPanel(map, nearest, map.getZoom()), { duration: FIT_DURATION });
 }
 
 /**
@@ -453,7 +567,7 @@ onEffectiveThemeChange(rerenderCurrent);
  */
 function applyCategoryFilter(category: string): void {
   categoryFilter = category;
-  rerenderCurrent();
+  redraw(true);
 
   const shown = filterPoiByCategory(lastRender?.payload, category);
   void tellModel(
@@ -467,7 +581,7 @@ function applyCategoryFilter(category: string): void {
  */
 function applySearchView(view: SearchView): void {
   searchView = view;
-  rerenderCurrent();
+  redraw(true);
 }
 
 /**
@@ -590,6 +704,13 @@ function syncMode(): void {
 function openList(): void {
   if (listOpen) return;
   listOpen = true;
+  applyListState();
+}
+
+/** Collapses the result list if expanded. */
+function closeList(): void {
+  if (!listOpen) return;
+  listOpen = false;
   applyListState();
 }
 
@@ -803,6 +924,7 @@ export function teardownView(): void {
 
   document.body.classList.remove('has-result');
   lastRender = undefined;
+  keptMap = undefined;
   filteredPayload = undefined;
   categoryFilter = ALL_CATEGORIES;
 }
@@ -841,7 +963,7 @@ export function handleToolCancelled(): void {
  * answers from old results.
  */
 async function runAreaSearch(
-  bounds: InaviBounds,
+  map: InaviMap,
   label = '현재 지도에서 재검색',
   override?: SearchArguments,
 ): Promise<void> {
@@ -849,6 +971,8 @@ async function runAreaSearch(
 
   const args = override ?? getSearchArguments();
   const query = args.query;
+  const bounds = map.getBounds();
+  const kept = map === keptMap;
 
   setBusy(`${label} 중...`);
 
@@ -856,18 +980,28 @@ async function runAreaSearch(
     // **Inherit the original search's conditions and change only the area.** Dropping category,
     // language or sort would return different results for the same place.
     const payload = await searchInBounds(args, bounds);
-    await renderResult(payload, {
+    // **The view stays as it is.** Fitting the area with padding around it zooms out on every
+    // press. Read only now, as the user can go on moving the map while waiting, or redraw it.
+    const now = kept && keptMap ? keptMap : map;
+    const view: KeptView = {
+      ...cameraOf(now),
+      research: leftArea(bounds, now) ? { base: bounds, shown: true } : undefined,
+    };
+    const options: RenderOptions = {
       area: {
         kind: 'polygon',
         path: rectanglePath(bounds.west, bounds.north, bounds.east, bounds.south),
       },
       // **Not painted.** The area is the current view, so a blue fill would just cover the whole
-      // map. Used only to fit the view.
+      // map.
       drawArea: false,
+      view,
       kind: 'search',
       // This is also a `search_places` result. It must allow changing the area again afterwards.
       searchTool: 'search_places',
-    });
+    };
+    // While waiting, a page or category of the old result can have moved the map back to it.
+    await renderResult(payload, options, true);
     void tellModel(`"${query}"로 ${label}을(를) 했다`, payload);
   } catch (error) {
     // No results (100) also lands here. Keep the previous results and notify only in the strip.
@@ -1027,10 +1161,11 @@ async function rerunSearch(
   tool: SearchTool = 'search_places',
 ): Promise<void> {
   setBusy(`${label} 적용 중...`);
+  const inView = lastRender?.options.view !== undefined;
 
   try {
     const payload = await runSearch(next, tool);
-    await renderResult(payload, {
+    const options: RenderOptions = {
       // Geocoding has its own renderer. Pick the renderer from the tool.
       kind: tool === 'geocode_address' ? 'geocode' : 'search',
       area: toSearchArea(getSearchArguments()),
@@ -1038,9 +1173,12 @@ async function rerunSearch(
       // the view and unpainted, yet paging revived the blue fill. Only conditions
       // carry over.
       drawArea: lastRender?.options.drawArea,
+      // The same goes for the view, unless a result from elsewhere came in while waiting.
+      view: inView ? latestView(true) : undefined,
       // A result from the same tool. It must allow paging again afterwards.
       searchTool: tool,
-    });
+    };
+    await renderResult(payload, options, true);
     void tellModel(`${label}으로 검색을 다시 했다`, payload);
   } catch (error) {
     reportProblem(displayText(error));
@@ -1137,10 +1275,48 @@ function applyFilterState(hasFilters: boolean): void {
  */
 function panelAwarePadding(): FitPadding {
   const mapRect = requireElement('map').getBoundingClientRect();
-  if (!listOpen) return fitPadding(mapRect.width, undefined);
+  const covered = currentCoveredArea();
+  if (!listOpen) return fitPadding(mapRect.width, undefined, covered);
 
   const panelRect = requireElement('panel').getBoundingClientRect();
-  return fitPadding(mapRect.width, panelRect.right - mapRect.left);
+  if (liesAcross(panelRect, mapRect)) {
+    const below = fitPaddingBelow(mapRect.height, panelRect.bottom - mapRect.top, covered.bottom);
+    if (below) return below;
+  }
+  return fitPadding(mapRect.width, panelRect.right - mapRect.left, covered);
+}
+
+/** On narrow frames the panel lies across the map instead of beside it (styles.css). */
+function liesAcross(panel: DOMRect, map: DOMRect): boolean {
+  return panel.width > map.width / 2;
+}
+
+/** The view, less what a panel lying across the map and the host's bars cover. */
+function clearBounds(map: InaviMap): InaviBounds {
+  const mapRect = requireElement('map').getBoundingClientRect();
+  const panelRect = requireElement('panel').getBoundingClientRect();
+  if (!liesAcross(panelRect, mapRect)) return map.getBounds();
+
+  return boundsBetween(map.getBounds(), mapRect.height, {
+    top: panelRect.bottom - mapRect.top,
+    bottom: currentCoveredArea().bottom,
+  });
+}
+
+/** Center for a picked row: its pin must not end up under a panel lying across the map. */
+function clearOfPanel(map: InaviMap, position: LngLatLike, zoom: number): LngLatLike {
+  const mapRect = requireElement('map').getBoundingClientRect();
+  const panelRect = requireElement('panel').getBoundingClientRect();
+  if (!listOpen || !liesAcross(panelRect, mapRect)) return position;
+
+  const freeBottom = mapRect.height - currentCoveredArea().bottom;
+  const offset = (panelRect.bottom - mapRect.top + freeBottom) / 2 - mapRect.height / 2;
+  const { north, south } = map.getBounds();
+  return centerAbove(position, offset, {
+    latSpan: north - south,
+    mapHeight: mapRect.height,
+    zoomChange: zoom - map.getZoom(),
+  });
 }
 
 /**
@@ -1158,17 +1334,27 @@ function applyListState(): void {
   listToggle.setAttribute('aria-label', listOpen ? '목록 접기' : '목록 열기');
   listToggle.classList.toggle('is-active', listOpen);
   listToggle.setAttribute('aria-expanded', String(listOpen));
+  // A row marked while the list was collapsed could not be scrolled to then.
+  if (listOpen) {
+    document.querySelector('.result-item.is-linked')?.scrollIntoView({ block: 'nearest' });
+  }
 
   // The map's usable width changed. The canvas does not re-measure itself.
   notifyResize();
 }
 
 /** Recreates the map container so overlays from the previous result do not linger. */
-function createMap(inavi: InaviNamespace): InaviMap {
+function createMap(inavi: InaviNamespace, view?: KeptView): InaviMap {
   const host = requireElement('map-host');
   host.innerHTML = '<div id="map"></div>';
 
-  return new inavi.maps.Map({ center: DEFAULT_CENTER, container: 'map', zoom: DEFAULT_ZOOM });
+  forwardTaps(requireElement('map'));
+
+  return new inavi.maps.Map({
+    center: view?.center ?? DEFAULT_CENTER,
+    container: 'map',
+    zoom: view?.zoom ?? DEFAULT_ZOOM,
+  });
 }
 
 export function setStatus(message: string, kind: 'loading' | 'error' | 'empty'): void {

@@ -5,7 +5,9 @@ import { app } from './host/app-instance';
 import { nonEmptyArguments, setLastToolArguments } from './host/tool-context';
 import { resolveToolInput } from './host/map-meta';
 import { setHostTheme } from './map/theme';
-import { noteHostDisplayMode } from './host/display-mode';
+import { applyCoveredArea } from './host/covered-area';
+import { noteHostDisplayMode, onDisplayModeSettled } from './host/display-mode';
+import { startSizeReports } from './host/frame-size';
 import { refreshMapRail } from './rail/map-rail';
 import {
   handleToolCancelled,
@@ -26,6 +28,7 @@ function applyHostTheme(context: McpUiHostContext | undefined): void {
   // When the display mode changes, the fullscreen icon must flip too. The host reports it via
   // context later than the request response, so sync once more here (display-mode.ts).
   noteHostDisplayMode((context as { displayMode?: 'inline' | 'fullscreen' | 'pip' }).displayMode);
+  applyCoveredArea();
   refreshMapRail();
 }
 
@@ -50,6 +53,10 @@ app.ontoolresult = (params) => {
   void handleToolResult(params);
 };
 
+// Our own request and a rotation change what the host covers without a context change.
+onDisplayModeSettled(applyCoveredArea);
+window.addEventListener('resize', applyCoveredArea);
+
 app.onhostcontextchanged = (context) => applyHostTheme(context);
 
 // If the user stops the tool run, no result arrives. Clear the progress indicator.
@@ -72,7 +79,10 @@ setStatus('도구 결과를 기다리는 중...', 'loading');
 
 app
   .connect()
-  .then(() => applyHostTheme(app.getHostContext()))
+  .then(() => {
+    applyHostTheme(app.getHostContext());
+    startSizeReports();
+  })
   .catch(() => {
     setStatus('호스트에 연결하지 못했습니다. 잠시 뒤 다시 시도해주세요.', 'error');
   });
