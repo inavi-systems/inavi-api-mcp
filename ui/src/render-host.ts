@@ -1,4 +1,4 @@
-import type { FitPadding, InaviMap, InaviNamespace, LngLatLike } from './map/inavi';
+import type { FitPadding, InaviBounds, InaviMap, InaviNamespace, LngLatLike } from './map/inavi';
 import { loadInaviSdk } from './map/inavi-loader';
 import {
   detectKind,
@@ -51,6 +51,7 @@ import { forwardTaps } from './map/touch';
 import { icon } from './shared/icons';
 import { drawSearchArea } from './map/overlays';
 import {
+  boundsBetween,
   centerAbove,
   fitPadding,
   fitPaddingBelow,
@@ -540,11 +541,11 @@ function isAtRowTap(map: InaviMap): boolean {
 }
 
 /**
- * Other pins under a kept view can all lie outside it once the user has moved on. Then go to the
- * nearest one, without zooming.
+ * Other pins under a kept view can all lie outside it once the user has moved on, or beneath a
+ * list that lies across the map. Then go to the nearest one, without zooming.
  */
 function revealNearest(map: InaviMap, positions: LngLatLike[]): void {
-  const nearest = nearestOutside(positions, map.getBounds());
+  const nearest = nearestOutside(positions, clearBounds(map));
   if (!nearest) return;
   map.flyTo(clearOfPanel(map, nearest, map.getZoom()), { duration: FIT_DURATION });
 }
@@ -1288,6 +1289,18 @@ function panelAwarePadding(): FitPadding {
 /** On narrow frames the panel lies across the map instead of beside it (styles.css). */
 function liesAcross(panel: DOMRect, map: DOMRect): boolean {
   return panel.width > map.width / 2;
+}
+
+/** The view, less what a panel lying across the map and the host's bars cover. */
+function clearBounds(map: InaviMap): InaviBounds {
+  const mapRect = requireElement('map').getBoundingClientRect();
+  const panelRect = requireElement('panel').getBoundingClientRect();
+  if (!liesAcross(panelRect, mapRect)) return map.getBounds();
+
+  return boundsBetween(map.getBounds(), mapRect.height, {
+    top: panelRect.bottom - mapRect.top,
+    bottom: currentCoveredArea().bottom,
+  });
 }
 
 /** Center for a picked row: its pin must not end up under a panel lying across the map. */

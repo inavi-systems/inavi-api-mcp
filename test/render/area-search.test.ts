@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import searchFixture from '../fixtures/search.response.json';
 import type { InaviBounds, LngLatLike } from '../../ui/src/map/inavi';
 import type { ToolPayload } from '../../ui/src/shared/payload';
@@ -11,13 +11,16 @@ import { createFakeInavi } from './fake-inavi';
  * searched area with padding around it zoomed the map out a step further on every press.
  */
 
-const host = vi.hoisted(() => ({ callServerTool: vi.fn() }));
+const host = vi.hoisted(() => ({
+  callServerTool: vi.fn(),
+  context: undefined as Record<string, unknown> | undefined,
+}));
 const sdk = vi.hoisted(() => ({ inavi: undefined as unknown }));
 
 vi.mock('../../ui/src/host/app-instance', () => ({
   app: {
     callServerTool: host.callServerTool,
-    getHostContext: () => undefined,
+    getHostContext: () => host.context,
     getHostCapabilities: () => undefined,
     updateModelContext: () => Promise.resolve({}),
   },
@@ -399,6 +402,76 @@ describe('redrawing or paging a re-searched view', () => {
     expect(current().created.zoom).toBe(there.zoom);
     expect(moves()).toEqual([[overThere, { duration: 300 }]]);
     expect(shown()).toBe(true);
+  });
+
+  describe('with the list open across a narrow map', () => {
+    const FRAME = { width: 375, height: 420 };
+    let panel = { width: 318, bottom: 210 };
+
+    /** The point that many pixels below the top of the view at HERE. */
+    const at = (y: number): LngLatLike => {
+      const { north, south } = boundsOf(HERE);
+      return [HERE.lng, north - (y * (north - south)) / FRAME.height];
+    };
+    /** Where that latitude ends up on screen once the map has moved to `center`. */
+    const pixelOf = (lat: number, center: LngLatLike): number => {
+      const { north, south } = boundsOf({ lng: center[0], lat: center[1], zoom: HERE.zoom });
+      return ((north - lat) * FRAME.height) / (north - south);
+    };
+
+    beforeEach(() => {
+      panel = { width: 318, bottom: 210 };
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.id === 'map') return { ...FRAME, top: 0, left: 0, bottom: 420 } as DOMRect;
+        if (this.id === 'panel') return { ...panel, top: 8, left: 8, right: 326 } as DOMRect;
+        return { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 } as DOMRect;
+      });
+    });
+
+    afterEach(() => {
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
+      vi.unstubAllGlobals();
+      host.context = undefined;
+    });
+
+    it('moves the nearest place out from under the list, at the same zoom', async () => {
+      for (const change of [() => press(NEXT), () => press(RESEARCH)]) {
+        answerWith(found([at(40), at(150)]));
+        await change();
+        expectCamera(current().created, HERE);
+        const [center, options] = moves()[0] ?? [];
+        expect(options).toEqual({ duration: 300 });
+        // The middle of what the list leaves free.
+        expect(pixelOf(at(150)[1], center as LngLatLike)).toBeCloseTo(315, 6);
+      }
+    });
+
+    it('does not move while one place is clear of the list', async () => {
+      answerWith(found([at(40), at(150), at(212)]));
+      await press(NEXT);
+      expectKept(HERE);
+      await press(RESEARCH);
+      expectKept(HERE);
+    });
+
+    it('counts places under the bars of the host as hidden too', async () => {
+      host.context = { displayMode: 'fullscreen', platform: 'mobile' };
+      vi.stubGlobal('innerWidth', FRAME.width);
+      answerWith(found([at(40), at(300)]));
+      await press(NEXT);
+      const [center] = moves()[0] ?? [];
+      // The prompt bar and home bar take the lowest 139 pixels.
+      expect(pixelOf(at(300)[1], center as LngLatLike)).toBeCloseTo((210 + 281) / 2, 6);
+    });
+
+    it('leaves a frame with the list beside the map alone', async () => {
+      panel = { width: 180, bottom: 400 };
+      answerWith(found([at(40)]));
+      await press(NEXT);
+      expectKept(HERE);
+    });
   });
 
   it('goes to the nearest place of a category when none is in view', async () => {

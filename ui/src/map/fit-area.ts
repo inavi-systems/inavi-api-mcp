@@ -52,6 +52,20 @@ export function nearestOutside(
   return [...positions].sort((a, b) => distance(a) - distance(b))[0];
 }
 
+/** The part of the view left between what covers the map above and below, in pixels. */
+export function boundsBetween(
+  bounds: InaviBounds,
+  mapHeight: number,
+  covered: { top: number; bottom: number },
+): InaviBounds {
+  const degreesPerPixel = (bounds.north - bounds.south) / mapHeight;
+  return {
+    ...bounds,
+    north: bounds.north - covered.top * degreesPerPixel,
+    south: bounds.south + covered.bottom * degreesPerPixel,
+  };
+}
+
 /** Padding around results so pins do not touch the screen edge. */
 export const FIT_PADDING = 70;
 
