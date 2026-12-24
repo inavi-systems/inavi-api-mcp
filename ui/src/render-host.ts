@@ -416,7 +416,8 @@ async function renderResult(
     applyFilterState(hasFilters);
 
     // Fit **after** filling the panel. The expanded panel's width must be measured to avoid it.
-    const fit = view ? [] : fitTarget(result.coordinates, area);
+    // A kept view holds the places found in it. Addresses can be anywhere, so go to those.
+    const fit = view && areaApplies ? [] : fitTarget(result.coordinates, area);
     if (fit.length > 0) {
       map.fitCoordinates(fit, { duration: FIT_DURATION, padding: panelAwarePadding() });
     }

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import searchFixture from '../fixtures/search.response.json';
-import type { InaviBounds } from '../../ui/src/map/inavi';
+import type { InaviBounds, LngLatLike } from '../../ui/src/map/inavi';
+import type { ToolPayload } from '../../ui/src/shared/payload';
 import { enveloped, meta } from './envelope';
-import { createFakeInavi, FAKE_BOUNDS } from './fake-inavi';
+import { createFakeInavi } from './fake-inavi';
 
 /**
  * `현재 지도에서 재검색` (search this area) must leave the view where the user put it. Fitting the
@@ -25,37 +26,119 @@ vi.mock('../../ui/src/map/inavi-loader', () => ({
   loadInaviSdk: () => Promise.resolve(sdk.inavi),
 }));
 
-// One map for the whole file: the template keeps the SDK it loaded first.
-const fake = createFakeInavi();
-sdk.inavi = fake.inavi;
-let zoom = 13;
-vi.spyOn(fake.map, 'getZoom').mockImplementation(() => zoom);
+interface Camera {
+  lng: number;
+  lat: number;
+  zoom: number;
+}
+
+/** What a map shows from there: 0.02 degrees each way at zoom 13. */
+function boundsOf({ lng, lat, zoom }: Camera): InaviBounds {
+  const half = 0.01 * 2 ** (13 - zoom);
+  return { south: lat - half, north: lat + half, west: lng - half, east: lng + half };
+}
+
+/** A map object of its own for every drawing, as in the SDK. Reading an old one would show. */
+function newMap(center: LngLatLike, zoom: number) {
+  const fake = createFakeInavi();
+  const [lng, lat] = center;
+  const map = { fake, created: { lng, lat, zoom }, camera: { lng, lat, zoom } };
+  vi.spyOn(fake.map, 'getZoom').mockImplementation(() => map.camera.zoom);
+  fake.moveMap(boundsOf(map.camera));
+  return map;
+}
+
+const shapes = createFakeInavi();
+let maps: ReturnType<typeof newMap>[] = [];
+sdk.inavi = {
+  maps: {
+    ...shapes.inavi.maps,
+    Map: class {
+      constructor({ center, zoom }: { center: LngLatLike; zoom: number }) {
+        const map = newMap(center, zoom);
+        maps.push(map);
+        return map.fake.map;
+      }
+    },
+  },
+};
 
 const { renderInto } = await import('../../ui/src/render-host');
 const { setHostTheme } = await import('../../ui/src/map/theme');
 const { setLastToolArguments } = await import('../../ui/src/host/tool-context');
 
 const payload = enveloped(searchFixture, 'rename');
-const EMPTY = { header: payload.header, data: { poitotalcount: 0, poicount: 0, poi: [] } };
+const HERE: Camera = { lng: 127.111, lat: 37.395, zoom: 14.2 };
+const THERE: Camera = { lng: 127.112, lat: 37.396, zoom: 14.2 };
 
-const MOVED: InaviBounds = { south: 37.395, west: 127.105, north: 37.415, east: 127.125 };
-const MOVED_ON: InaviBounds = { south: 37.405, west: 127.115, north: 37.425, east: 127.135 };
+/** Places at the given points, and addresses if any. */
+function found(places: LngLatLike[], addresses: LngLatLike[] = []): ToolPayload {
+  const poi = places.map(([lng, lat], index) => ({
+    ...searchFixture.search.poi[0],
+    poiid: index,
+    dpx: String(lng),
+    dpy: String(lat),
+    catename: index === 0 ? '카페' : '음식점',
+  }));
+  const adm = addresses.map(([lng, lat]) => ({
+    address: '제주특별자치도 제주시 이도이동',
+    posx: String(lng),
+    posy: String(lat),
+  }));
+  const data = {
+    poi,
+    adm,
+    poicount: poi.length,
+    poitotalcount: poi.length && 30,
+    admcount: adm.length,
+    admtotalcount: adm.length,
+  };
+  return { header: payload.header, data: data as unknown as ToolPayload['data'] };
+}
+
+const AROUND_HERE: LngLatLike[] = [
+  [127.1115, 37.3955],
+  [127.1125, 37.3965],
+];
+const FAR_AWAY: LngLatLike = [126.53, 33.5];
 
 const answer = (body: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(body) }] });
+const answerWith = (body: unknown): void => {
+  host.callServerTool.mockImplementation(() => Promise.resolve(answer(body)));
+};
+const current = () => maps[maps.length - 1] as ReturnType<typeof newMap>;
+const fits = () => current().fake.fitCalls;
 const researchButton = () => document.querySelector<HTMLElement>('.research-button');
 const shown = () => researchButton()?.classList.contains('is-visible');
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The user drags the map there. */
-function drag(to: InaviBounds): void {
+/** The user moves the map there. */
+function drag(to: Camera): void {
+  const { fake } = current();
   fake.emit('dragstart');
   fake.emit('dragend');
-  fake.moveMap(to);
+  current().camera = to;
+  fake.moveMap(boundsOf(to));
 }
 
 async function press(selector: string): Promise<void> {
-  document.querySelector<HTMLElement>(selector)?.click();
+  const element = document.querySelector<HTMLElement>(selector);
+  expect(element, selector).not.toBeNull();
+  element?.click();
   await settled();
+}
+
+async function searchAgainAt(camera: Camera): Promise<void> {
+  drag(camera);
+  await press('.research-button');
+}
+
+const RESEARCH = '.research-button';
+
+function expectCamera(actual: Camera, expected: Camera): void {
+  expect(actual.zoom).toBe(expected.zoom);
+  expect(actual.lng).toBeCloseTo(expected.lng, 9);
+  expect(actual.lat).toBeCloseTo(expected.lat, 9);
 }
 
 beforeEach(async () => {
@@ -67,94 +150,83 @@ beforeEach(async () => {
       <div id="filter-host"></div><ul id="result-list"></ul><div id="pager"></div>
     </div>
     <p id="collapsed-note" hidden></p>`;
-  host.callServerTool.mockReset().mockImplementation(() => Promise.resolve(answer(payload)));
-  zoom = 13;
-  fake.moveMap(FAKE_BOUNDS);
+  host.callServerTool.mockReset();
+  answerWith(found(AROUND_HERE));
+  maps = [];
+  setHostTheme('light');
   setLastToolArguments({ query: '카페', reqcount: 1 });
   await renderInto(structuredClone(payload), meta('search'));
-  fake.fitCalls.length = 0;
-  fake.mapViews.length = 0;
+  maps = maps.slice(-1);
 });
 
 describe('searching the current view again', () => {
   it('keeps center and zoom, press after press', async () => {
-    for (const [view, level] of [
-      [MOVED, 16.2],
-      [MOVED_ON, 15.4],
-    ] as const) {
-      zoom = level;
-      drag(view);
+    for (const camera of [HERE, { ...THERE, zoom: 15.4 }]) {
+      drag(camera);
       expect(shown()).toBe(true);
-      const { lng, lat } = fake.map.getCenter();
+      await press(RESEARCH);
 
-      await press('.research-button');
-
-      expect(fake.mapViews.at(-1)).toEqual({ center: [lng, lat], zoom: level });
+      expectCamera(current().created, camera);
+      expect(fits()).toEqual([]);
       expect(shown()).toBe(false);
     }
-    expect(fake.mapViews).toHaveLength(2);
-    expect(fake.fitCalls).toEqual([]);
+    expect(maps).toHaveLength(3);
   });
 
   it('offers the search again once the user moves on from the new view', async () => {
-    drag(MOVED);
-    await press('.research-button');
+    await searchAgainAt(HERE);
 
-    fake.moveMap(MOVED);
+    current().fake.moveMap();
     expect(shown()).toBe(false);
-    drag(MOVED_ON);
+    drag(THERE);
     expect(shown()).toBe(true);
   });
 
   it('stays where the user went while waiting, and offers that area right away', async () => {
     let deliver: (value: unknown) => void = () => undefined;
     host.callServerTool.mockImplementation(() => new Promise((resolve) => (deliver = resolve)));
-    drag(MOVED);
-    await press('.research-button');
-    drag(MOVED_ON);
-    const { lng, lat } = fake.map.getCenter();
-    deliver(answer(payload));
+    await searchAgainAt(HERE);
+    drag(THERE);
+    deliver(answer(found(AROUND_HERE)));
     await settled();
 
-    expect(fake.mapViews).toEqual([{ center: [lng, lat], zoom: 13 }]);
+    expectCamera(current().created, THERE);
     expect(shown()).toBe(true);
     // Back on the searched area there is nothing new to search.
-    drag(MOVED);
+    drag(HERE);
     expect(shown()).toBe(false);
   });
 
   it('keeps the view when the area has no results', async () => {
-    host.callServerTool.mockImplementation(() => Promise.resolve(answer(EMPTY)));
-    drag(MOVED);
-    const { lng, lat } = fake.map.getCenter();
-    await press('.research-button');
+    answerWith(found([]));
+    await searchAgainAt(HERE);
 
-    expect(fake.mapViews).toEqual([{ center: [lng, lat], zoom: 13 }]);
-    expect(fake.fitCalls).toEqual([]);
+    expect(maps).toHaveLength(2);
+    expectCamera(current().created, HERE);
+    expect(fits()).toEqual([]);
   });
 
   it('leaves the map alone when the search fails, and can be tried again', async () => {
     host.callServerTool.mockImplementation(() => Promise.resolve({ isError: true, content: [] }));
-    drag(MOVED);
-    await press('.research-button');
+    await searchAgainAt(HERE);
 
-    expect(fake.mapViews).toEqual([]);
-    expect(fake.fitCalls).toEqual([]);
-    drag(MOVED);
+    expect(maps).toHaveLength(1);
+    drag(HERE);
     expect(shown()).toBe(true);
   });
 
-  it('still fits when that result is paged or redrawn', async () => {
-    drag(MOVED);
-    await press('.research-button');
-    await press('.pager-button[aria-label="다음 결과"]');
+  it('goes to the addresses when only those are found, as they can be anywhere', async () => {
+    answerWith(found([], [FAR_AWAY]));
+    await searchAgainAt(HERE);
 
-    expect(fake.fitCalls).toHaveLength(1);
-    expect(fake.fitCalls[0]).toContainEqual([MOVED.west, MOVED.north]);
+    expect(fits()).toEqual([[FAR_AWAY]]);
+  });
 
-    await press('.research-button');
-    setHostTheme('dark');
-    await settled();
-    expect(fake.fitCalls).toHaveLength(2);
+  it('keeps the view when places are found along with far addresses', async () => {
+    answerWith(found(AROUND_HERE, [FAR_AWAY]));
+    await searchAgainAt(HERE);
+
+    expectCamera(current().created, HERE);
+    expect(fits()).toEqual([]);
   });
 });

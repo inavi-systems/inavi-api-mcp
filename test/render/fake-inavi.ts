@@ -60,8 +60,6 @@ export function createFakeInavi() {
   const infoWindowContents: string[] = [];
   const infoWindowPositions: PositionLike[] = [];
   const styleUrls: string[] = [];
-  /** Center and zoom each map was created with. */
-  const mapViews: { center: LngLatLike; zoom: number }[] = [];
   const clustererOptions: unknown[] = [];
 
   /** The current view. Tests move it with `panTo`. */
@@ -111,8 +109,7 @@ export function createFakeInavi() {
   const inavi = {
     maps: {
       Map: class {
-        constructor({ center, zoom }: { center: LngLatLike; zoom: number }) {
-          mapViews.push({ center, zoom });
+        constructor() {
           return map;
         }
       },
@@ -221,6 +218,5 @@ export function createFakeInavi() {
     infoWindowContents,
     infoWindowPositions,
     styleUrls,
-    mapViews,
   };
 }
