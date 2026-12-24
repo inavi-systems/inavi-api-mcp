@@ -228,6 +228,14 @@ describe('startSizeReports', () => {
     },
   );
 
+  it.each([-5, 5])('takes a frame %ipx off for a height the host chose', (offset) => {
+    resizeFrame(600);
+    vi.advanceTimersByTime(2000);
+    resizeFrame(600 + offset);
+    vi.advanceTimersByTime(2000);
+    expect(heights()).toEqual([420, 600, 600 + offset]);
+  });
+
   it.each([-1, 1])('does not alternate at the minimum height either (%ipx)', (offset) => {
     for (let i = 0; i < 10; i++) {
       resizeFrame((heights().at(-1) ?? 0) + offset);
