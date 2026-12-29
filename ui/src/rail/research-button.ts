@@ -84,9 +84,18 @@ const NON_MAP_INPUT = '.map-rail, .research-button';
 export interface ResearchButtonOptions {
   /** On click. Searches again in the view area at the time of the click. */
   onClick: () => void;
+  /** Continues from there, when the map is recreated without losing the user's place. */
+  from?: ResearchState;
+}
+
+export interface ResearchState {
+  /** The view the results belong to. Moves are measured from it. */
+  base: InaviBounds;
+  shown: boolean;
 }
 
 export interface ResearchButton {
+  state(): ResearchState;
   /** Called before redrawing the map. Detaches handlers and removes the button. */
   destroy(): void;
 }
@@ -121,7 +130,8 @@ export function mountResearchButton(
     button.classList.remove(MOVED_CLASS);
   };
 
-  let base = map.getBounds();
+  let base = options.from?.base ?? map.getBounds();
+  button.classList.toggle(MOVED_CLASS, options.from?.shown ?? false);
 
   /** A gesture happened that no `moveend` has used up yet. */
   let pending = false;
@@ -206,6 +216,7 @@ export function mountResearchButton(
   map.on('moveend', settle);
 
   return {
+    state: () => ({ base, shown: button.classList.contains(MOVED_CLASS) }),
     destroy(): void {
       map.off('moveend', settle);
       GESTURE_EVENTS.forEach((type) => {
@@ -228,7 +239,7 @@ export function mountResearchButton(
 }
 
 /** Whether the view differs from the original. Each of the four edges is compared to its span. */
-function leftArea(base: InaviBounds, map: InaviMap): boolean {
+export function leftArea(base: InaviBounds, map: InaviMap): boolean {
   const now = map.getBounds();
   const width = Math.abs(base.east - base.west) || Number.EPSILON;
   const height = Math.abs(base.north - base.south) || Number.EPSILON;

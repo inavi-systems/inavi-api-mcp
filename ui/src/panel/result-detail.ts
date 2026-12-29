@@ -42,6 +42,8 @@ export function attachDetailToggles(list: HTMLElement): void {
     });
     button.textContent = open ? '접기' : '상세';
     button.classList.toggle('is-open', open);
+    // On narrow frames the name and address are cut to one line until then (styles.css).
+    button.closest('.result-item')?.classList.toggle('is-expanded', open);
   });
 
   list.dataset.detailAttached = 'true';
